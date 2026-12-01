@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { invoiceMonthKey, type Invoice } from '../lib/invoices'
-import { formatBRL, formatDate, todayISO } from '../lib/format'
+import { MONTHS_SHORT, formatBRL, formatDate, todayISO } from '../lib/format'
 
 interface Props {
   /** Mês em tela: mostra as faturas dele (e as atrasadas); as dos meses seguintes viram só um aviso. */
@@ -133,9 +133,10 @@ export default function InvoicesPanel({
                       </li>
                     ))}
                     {inv.fixed.map((f) => (
-                      <li key={f.id} className="flex items-center justify-between gap-2 py-1.5">
+                      <li key={`${f.id}:${f.fy}-${f.fm}`} className="flex items-center justify-between gap-2 py-1.5">
                         <span className="min-w-0 truncate text-slate-300">
-                          {f.name} <span className="text-[11px] text-slate-500">gasto fixo</span>
+                          {f.name}{' '}
+                          <span className="text-[11px] text-slate-500">gasto fixo · {MONTHS_SHORT[f.fm - 1].toLowerCase()}</span>
                         </span>
                         <span className="shrink-0 tabular-nums text-slate-300">
                           {formatBRL(Number(f.amount))}

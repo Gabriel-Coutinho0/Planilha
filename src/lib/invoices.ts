@@ -1,5 +1,8 @@
 import type { Card, FixedExpense, Transaction } from '../types'
-import { cardDueDate } from './cards'
+import { cardDueDate, cardStatementMonth } from './cards'
+
+/** Gasto fixo de cartão de um mês da lista (fy/fm): entra na fatura desse mês. */
+export type CardFixed = FixedExpense & { fy: number; fm: number }
 
 export interface Invoice {
   key: string
@@ -7,8 +10,8 @@ export interface Invoice {
   /** Vencimento da fatura (YYYY-MM-DD). */
   dueDate: string
   txs: Transaction[]
-  /** Gastos fixos cobrados no cartão neste mês (entram na fatura que vence no mês corrente). */
-  fixed: FixedExpense[]
+  /** Gastos fixos cobrados no cartão (cada um na fatura do mês da lista em que ele aparece). */
+  fixed: CardFixed[]
   total: number
 }
 
@@ -16,7 +19,7 @@ export interface Invoice {
 export function buildInvoices(
   cards: Card[],
   pendingTx: Transaction[],
-  pendingFixed: FixedExpense[],
+  pendingFixed: CardFixed[],
   now: Date,
 ): Invoice[] {
   const map = new Map<string, Invoice>()
@@ -33,12 +36,12 @@ export function buildInvoices(
     map.set(key, inv)
   }
 
-  // Gasto fixo no cartão não tem data própria: entra na próxima fatura a vencer
-  // (o próximo vencimento do cartão a partir de hoje), junto das compras dessa fatura.
+  // Gasto fixo no cartão não tem data própria: entra na fatura do mês em que ele aparece na lista
+  // (o mesmo critério das compras: mês de fechamento ou de vencimento, conforme "Mês da fatura")
   for (const f of pendingFixed) {
     const card = f.card_id ? cardById.get(f.card_id) : undefined
     if (!card) continue
-    const dueDate = nextDueDate(card, now)
+    const dueDate = dueForListMonth(card, f.fy, f.fm) ?? nextDueDate(card, now)
     const key = `${card.id}|${dueDate}`
     const inv = map.get(key) ?? { key, card, dueDate, txs: [], fixed: [], total: 0 }
     inv.fixed.push(f)
@@ -55,7 +58,21 @@ export function buildInvoices(
  */
 export function invoiceMonthKey(inv: Invoice, now: Date): number {
   const t = inv.txs[0]
-  return t ? t.year * 12 + (t.month - 1) : now.getFullYear() * 12 + now.getMonth()
+  if (t) return t.year * 12 + (t.month - 1)
+  const f = inv.fixed[0]
+  return f ? f.fy * 12 + (f.fm - 1) : now.getFullYear() * 12 + now.getMonth()
+}
+
+/** Vencimento da fatura que aparece na lista do mês (ano/mês), pelo ciclo do cartão. */
+export function dueForListMonth(card: Card, year: number, month: number): string | null {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const last = new Date(year, month, 0).getDate()
+  for (let d = 1; d <= last; d++) {
+    const iso = `${year}-${pad(month)}-${pad(d)}`
+    const st = cardStatementMonth(card, iso)
+    if (st.year === year && st.month === month) return cardDueDate(card, iso)
+  }
+  return null
 }
 
 /** Próximo vencimento do cartão em ou depois de hoje (YYYY-MM-DD). */

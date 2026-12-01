@@ -49,7 +49,7 @@ import { useCashflowSources } from '../lib/useCashflow'
 import { monthIncomeItems, templateAppliesToMonth, type IncomeItem } from '../lib/incomes'
 import ImportStatementModal from './ImportStatementModal'
 import PayBoletoModal from './PayBoletoModal'
-import { findDebitAccount } from '../lib/cards'
+import { cardDueDate, findDebitAccount } from '../lib/cards'
 import ReorganizeCardModal, { findMisplaced } from './ReorganizeCardModal'
 import MonthComparison from './MonthComparison'
 import InstallmentsPanel from './InstallmentsPanel'
@@ -408,7 +408,7 @@ export default function Dashboard() {
 
   async function handlePayInvoice(inv: Invoice, accountId: string | null) {
     const txIds = inv.txs.map((t) => t.id)
-    const fixedIds = inv.fixed.map((f) => f.id)
+    const fixedIds = inv.fixed.map((f) => ({ id: f.id, fy: f.fy, fm: f.fm }))
     await data.setPaidMany(txIds, true)
     await cards.payFixed(fixedIds)
     let movementId: string | null = null
@@ -450,7 +450,7 @@ export default function Dashboard() {
       onConfirm: async () => {
         setConfirmState(null)
         await data.setPaidMany(inv.txs.map((t) => t.id), false)
-        await cards.payFixed(inv.fixed.map((f) => f.id), false)
+        await cards.payFixed(inv.fixed.map((f) => ({ id: f.id, fy: f.fy, fm: f.fm })), false)
         for (const m of moves) await savings.removeMovement(m.id)
         await data.reload()
         await cards.reload()
@@ -1207,9 +1207,15 @@ export default function Dashboard() {
           onMove={async (moves) => {
             const back = moves.map((mv) => {
               const t = misplaced.find((i) => i.tx.id === mv.id)!.tx
-              return { id: mv.id, year: t.year, month: t.month }
+              return { id: mv.id, year: t.year, month: t.month, due_date: t.due_date }
             })
-            await data.moveTransactions(moves)
+            // o vencimento acompanha a fatura em que a compra cai
+            const withDue = moves.map((mv) => {
+              const t = misplaced.find((i) => i.tx.id === mv.id)!.tx
+              const card = cards.cards.find((c) => c.id === t.card_id)
+              return card ? { ...mv, due_date: cardDueDate(card, t.occurred_on) } : mv
+            })
+            await data.moveTransactions(withDue)
             showToast(
               `${moves.length} ${moves.length === 1 ? 'lançamento movido' : 'lançamentos movidos'} pro mês da fatura.`, async () => {
               await data.moveTransactions(back)

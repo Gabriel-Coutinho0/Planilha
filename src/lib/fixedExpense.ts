@@ -7,6 +7,9 @@ export function fixedAppliesToMonth(f: FixedExpense, year: number, month: number
   if (f.start_year != null && f.start_month != null) {
     if (year < f.start_year || (year === f.start_year && month < f.start_month)) return false
   }
+  if (f.end_year != null && f.end_month != null) {
+    if (year > f.end_year || (year === f.end_year && month > f.end_month)) return false
+  }
   return true
 }
 

@@ -39,7 +39,7 @@ interface Props {
     patch: Partial<
       Pick<
         FixedExpense,
-        'name' | 'active' | 'category' | 'method' | 'bank' | 'note' | 'start_year' | 'start_month' | 'card_id' | 'account_id'
+        'name' | 'active' | 'category' | 'method' | 'bank' | 'note' | 'start_year' | 'start_month' | 'end_year' | 'end_month' | 'card_id' | 'account_id'
       >
     >,
   ) => Promise<void>
@@ -64,10 +64,14 @@ function fromMonthInput(v: string): { year: number | null; month: number | null 
 }
 
 function PeriodTag({ f }: { f: FixedExpense }) {
-  if (f.start_year == null || f.start_month == null) return null
+  const hasStart = f.start_year != null && f.start_month != null
+  const hasEnd = f.end_year != null && f.end_month != null
+  if (!hasStart && !hasEnd) return null
   return (
     <span className="rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
-      desde {String(f.start_month).padStart(2, '0')}/{f.start_year}
+      {hasStart && `desde ${String(f.start_month).padStart(2, '0')}/${f.start_year}`}
+      {hasStart && hasEnd && ' · '}
+      {hasEnd && `até ${String(f.end_month).padStart(2, '0')}/${f.end_year}`}
     </span>
   )
 }
@@ -189,6 +193,18 @@ export default function FixedExpensesPanel({
                     onChange={(e) => {
                       const { year, month } = fromMonthInput(e.target.value)
                       void onUpdate(it.id, { start_year: year, start_month: month })
+                    }}
+                  />
+                </label>
+                <label className="flex items-center gap-1" title="Último mês em que ele vale (ex.: assinatura cancelada). Vazio = sem fim.">
+                  termina em
+                  <input
+                    type="month"
+                    className="input w-32 py-1 text-[11px]"
+                    value={toMonthInput(it.end_year ?? null, it.end_month ?? null)}
+                    onChange={(e) => {
+                      const { year, month } = fromMonthInput(e.target.value)
+                      void onUpdate(it.id, { end_year: year, end_month: month })
                     }}
                   />
                 </label>

@@ -102,6 +102,8 @@ interface Props {
         | 'note'
         | 'start_year'
         | 'start_month'
+        | 'end_year'
+        | 'end_month'
       >
     >,
   ) => Promise<void>
@@ -1550,7 +1552,12 @@ function TransactionEditRow({
               type="date"
               className="input"
               value={occurredOn}
-              onChange={(e) => setOccurredOn(e.target.value)}
+              onChange={(e) => {
+                const d = e.target.value
+                setOccurredOn(d)
+                // compra no cartão: mudou a data, o vencimento acompanha a fatura em que ela cai
+                if (method === 'cartao' && card && d) setDueDate(cardDueDate(card, d))
+              }}
             />
           </label>
           <label className="flex flex-col gap-1 text-[11px] text-slate-400">
@@ -1611,6 +1618,8 @@ function FixedEditRow({
         | 'note'
         | 'start_year'
         | 'start_month'
+        | 'end_year'
+        | 'end_month'
       >
     >,
     change?: { amount: number; scope: AmountScope },
@@ -1634,6 +1643,11 @@ function FixedEditRow({
       ? `${fixed.start_year}-${String(fixed.start_month).padStart(2, '0')}`
       : '',
   )
+  const [end, setEnd] = useState(
+    fixed.end_year != null && fixed.end_month != null
+      ? `${fixed.end_year}-${String(fixed.end_month).padStart(2, '0')}`
+      : '',
+  )
   const [busy, setBusy] = useState(false)
 
   const card = method === 'cartao' ? cards.find((c) => c.id === cardId) : undefined
@@ -1643,6 +1657,7 @@ function FixedEditRow({
     if (!name.trim()) return
     setBusy(true)
     const [sy, sm] = start ? start.split('-').map(Number) : [null, null]
+    const [ey, em] = end ? end.split('-').map(Number) : [null, null]
     const newAmount = parseAmount(amount)
     await onSave({
       name: name.trim(),
@@ -1654,6 +1669,8 @@ function FixedEditRow({
       note: note.trim() || null,
       start_year: sy,
       start_month: sm,
+      end_year: ey,
+      end_month: em,
     }, newAmount !== Number(fixed.amount) ? { amount: newAmount, scope } : undefined)
     setBusy(false)
   }
@@ -1746,6 +1763,16 @@ function FixedEditRow({
             onChange={(e) => setStart(e.target.value)}
           />
           <span className="text-slate-500">(vazio = vale desde sempre)</span>
+        </label>
+        <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+          termina em
+          <input
+            type="month"
+            className="input w-36 py-1 text-[11px]"
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+          />
+          <span className="text-slate-500">(último mês em que vale; vazio = sem fim)</span>
         </label>
         {parseAmount(amount) !== Number(fixed.amount) && (
           <AmountScopeOptions value={scope} onChange={setScope} monthLabel={monthLabel} />

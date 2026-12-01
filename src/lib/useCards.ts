@@ -5,6 +5,7 @@ import { demoId, demoStore } from './demoStore'
 import { fixedForMonth } from './fixedExpense'
 import { setInvoiceBasis, type InvoiceBasis } from './cards'
 import type { Card, FixedExpense, Transaction } from '../types'
+import type { CardFixed } from './invoices'
 
 export interface CardInput {
   name: string
@@ -21,10 +22,10 @@ export interface CardsData {
   cards: Card[]
   /** Compras no cartão ainda não pagas, de qualquer mês/ano (parcelas futuras incluídas). */
   pendingTx: Transaction[]
-  /** Gastos fixos cobrados no cartão e ainda não pagos neste mês. */
-  pendingFixed: FixedExpense[]
-  /** Gastos fixos de cartão já pagos neste mês (entram nas faturas pagas). */
-  paidFixedList: FixedExpense[]
+  /** Gastos fixos de cartão ainda não pagos, do mês passado e deste (cada um com o mês da lista). */
+  pendingFixed: CardFixed[]
+  /** Gastos fixos de cartão já pagos, do mês passado e deste (entram nas faturas pagas). */
+  paidFixedList: CardFixed[]
   /** Quanto do limite está comprometido: compras e fixos do mês ainda não pagos. */
   usedOf: (cardId: string) => number
   /** Limite disponível = limite − usado. */
@@ -35,8 +36,8 @@ export interface CardsData {
   /** Mês da fatura: pelo fechamento ou pelo vencimento do cartão. */
   invoiceBasis: InvoiceBasis
   setBasis: (value: InvoiceBasis) => Promise<void>
-  /** Marca gastos fixos de cartão como pagos no mês corrente. */
-  payFixed: (ids: string[], paid?: boolean) => Promise<void>
+  /** Marca gastos fixos de cartão como pagos no mês da lista de cada um. */
+  payFixed: (items: Array<{ id: string; fy: number; fm: number }>, paid?: boolean) => Promise<void>
   reload: () => Promise<void>
   addCard: (c: CardInput) => Promise<Card>
   updateCard: (id: string, patch: Partial<CardInput>) => Promise<void>
@@ -44,6 +45,8 @@ export interface CardsData {
 }
 
 /** `refreshKeys` mudam quando lançamentos/status mudam, pra recalcular o limite usado. */
+const statusKey = (id: string, y: number, m: number) => `${id}:${y}-${m}`
+
 export function useCards(
   userId: string,
   fixedExpenses: FixedExpense[],
@@ -60,6 +63,16 @@ export function useCards(
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
+  // fixos de cartão olham o mês passado e o atual: a fatura que vence agora costuma ser a do mês passado
+  const prevY = month === 1 ? year - 1 : year
+  const prevM = month === 1 ? 12 : month - 1
+  const fixedMonths = useMemo(
+    () => [
+      { y: prevY, m: prevM },
+      { y: year, m: month },
+    ],
+    [prevY, prevM, year, month],
+  )
 
   // cartões e configurações mudam pouco: carregam uma vez (e quando você edita)
   const loadStatic = useCallback(async () => {
@@ -99,8 +112,8 @@ export function useCards(
       setPaidFixed(
         new Set(
           demoStore.fixedStatus
-            .filter((s) => s.year === year && s.month === month && s.paid)
-            .map((s) => s.fixed_expense_id),
+            .filter((s) => s.paid && fixedMonths.some((x) => x.y === s.year && x.m === s.month))
+            .map((s) => statusKey(s.fixed_expense_id, s.year, s.month)),
         ),
       )
       return
@@ -115,20 +128,25 @@ export function useCards(
           .not('card_id', 'is', null),
         supabase
           .from('fixed_expense_status')
-          .select('fixed_expense_id')
+          .select('fixed_expense_id, year, month')
           .eq('user_id', userId)
-          .eq('year', year)
-          .eq('month', month)
+          .in('year', [...new Set(fixedMonths.map((x) => x.y))])
           .eq('paid', true),
       ])
       if (tx.error) throw tx.error
       if (st.error) throw st.error
       setPendingTx((tx.data ?? []) as Transaction[])
-      setPaidFixed(new Set((st.data ?? []).map((r) => r.fixed_expense_id as string)))
+      setPaidFixed(
+        new Set(
+          (st.data ?? [])
+            .filter((r) => fixedMonths.some((x) => x.y === r.year && x.m === r.month))
+            .map((r) => statusKey(r.fixed_expense_id as string, r.year as number, r.month as number)),
+        ),
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao carregar cartões.')
     }
-  }, [userId, year, month])
+  }, [userId, fixedMonths])
 
   const reload = useCallback(async () => {
     setError(null)
@@ -144,16 +162,22 @@ export function useCards(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadPending, ...refreshKeys])
 
-  const pendingFixed = useMemo(
+  const cardFixed = useMemo(
     () =>
-      fixedForMonth(fixedExpenses, year, month).filter((f) => f.card_id && !paidFixed.has(f.id)),
-    [fixedExpenses, paidFixed, year, month],
+      fixedMonths.flatMap(({ y, m }) =>
+        fixedForMonth(fixedExpenses, y, m)
+          .filter((f) => f.card_id)
+          .map((f) => ({ ...f, fy: y, fm: m }) as CardFixed),
+      ),
+    [fixedExpenses, fixedMonths],
   )
-
+  const pendingFixed = useMemo(
+    () => cardFixed.filter((f) => !paidFixed.has(statusKey(f.id, f.fy, f.fm)) && Number(f.amount) > 0),
+    [cardFixed, paidFixed],
+  )
   const paidFixedList = useMemo(
-    () =>
-      fixedForMonth(fixedExpenses, year, month).filter((f) => f.card_id && paidFixed.has(f.id)),
-    [fixedExpenses, paidFixed, year, month],
+    () => cardFixed.filter((f) => paidFixed.has(statusKey(f.id, f.fy, f.fm))),
+    [cardFixed, paidFixed],
   )
 
   const used = useMemo(() => {
@@ -198,20 +222,20 @@ export function useCards(
       if (error) throw error
       setAlertPctState(value)
     },
-    async payFixed(ids, paid = true) {
-      if (ids.length === 0) return
+    async payFixed(items, paid = true) {
+      if (items.length === 0) return
       if (DEMO) {
-        for (const id of ids) {
+        for (const it of items) {
           const found = demoStore.fixedStatus.find(
-            (s) => s.fixed_expense_id === id && s.year === year && s.month === month,
+            (s) => s.fixed_expense_id === it.id && s.year === it.fy && s.month === it.fm,
           )
           if (found) found.paid = paid
           else
             demoStore.fixedStatus.push({
               user_id: 'demo',
-              fixed_expense_id: id,
-              year,
-              month,
+              fixed_expense_id: it.id,
+              year: it.fy,
+              month: it.fm,
               paid,
             })
         }
@@ -219,7 +243,7 @@ export function useCards(
         return
       }
       const { error } = await supabase.from('fixed_expense_status').upsert(
-        ids.map((id) => ({ user_id: userId, fixed_expense_id: id, year, month, paid })),
+        items.map((it) => ({ user_id: userId, fixed_expense_id: it.id, year: it.fy, month: it.fm, paid })),
         { onConflict: 'user_id,fixed_expense_id,year,month' },
       )
       if (error) throw error
