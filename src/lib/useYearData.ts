@@ -101,6 +101,8 @@ interface YearData {
         | 'note'
         | 'start_year'
         | 'start_month'
+        | 'end_year'
+        | 'end_month'
         | 'card_id'
         | 'account_id'
         | 'my_amount'
@@ -190,7 +192,10 @@ interface YearData {
     rows: Array<Omit<Transaction, 'id' | 'user_id' | 'created_at'>>,
   ) => Promise<number>
   /** Muda o ano/mês de vários lançamentos (cada um pro seu destino). */
-  moveTransactions: (moves: Array<{ id: string; year: number; month: number }>) => Promise<void>
+  /** Muda o ano/mês (e, se vier, o vencimento) de vários lançamentos. */
+  moveTransactions: (
+    moves: Array<{ id: string; year: number; month: number; due_date?: string | null }>,
+  ) => Promise<void>
   /** Remove a transacao; se `groupId` vier, remove todas as parcelas do grupo. */
   removeTransaction: (id: string, groupId?: string | null) => Promise<number>
 }
@@ -804,14 +809,17 @@ export function useYearData(userId: string, year: number): YearData {
       if (DEMO) {
         for (const mv of moves) {
           const t = demoStore.transactions.find((x) => x.id === mv.id)
-          if (t) Object.assign(t, { year: mv.year, month: mv.month })
+          if (t) Object.assign(t, { year: mv.year, month: mv.month }, mv.due_date !== undefined ? { due_date: mv.due_date } : {})
         }
         await reload()
         return
       }
       const results = await Promise.all(
         moves.map((mv) =>
-          supabase.from('transactions').update({ year: mv.year, month: mv.month }).eq('id', mv.id),
+          supabase
+            .from('transactions')
+            .update({ year: mv.year, month: mv.month, ...(mv.due_date !== undefined ? { due_date: mv.due_date } : {}) })
+            .eq('id', mv.id),
         ),
       )
       const failed = results.find((r) => r.error)

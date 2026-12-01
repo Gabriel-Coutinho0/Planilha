@@ -12,6 +12,9 @@ export interface FixedExpense {
   /** Primeiro mês/ano em que esse gasto passa a valer. null = sem início definido (vale desde sempre). */
   start_year: number | null
   start_month: number | null
+  /** Último mês/ano em que esse gasto vale (cancelado depois disso). null = sem fim. */
+  end_year?: number | null
+  end_month?: number | null
   /** Cartão de crédito em que o gasto é cobrado (entra na fatura e consome limite). */
   card_id: string | null
   /** Conta de onde sai o pagamento: marcar como pago desconta do saldo dela (não vale pra cartão). */

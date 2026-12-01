@@ -31,6 +31,9 @@ alter table public.fixed_expenses add column if not exists bank text;
 alter table public.fixed_expenses add column if not exists note text;
 alter table public.fixed_expenses add column if not exists start_year int;
 alter table public.fixed_expenses add column if not exists start_month int check (start_month between 1 and 12);
+-- Ultimo mes em que o gasto fixo vale (cancelado a partir do mes seguinte); null = sem fim
+alter table public.fixed_expenses add column if not exists end_year int;
+alter table public.fixed_expenses add column if not exists end_month int check (end_month between 1 and 12);
 
 -- ---------- Salario por mes (sobrescreve o padrao quando existe) ----------
 create table if not exists public.monthly_salary (
