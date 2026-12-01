@@ -154,6 +154,8 @@ interface Props {
   /** Marca vários lançamentos de uma vez como pagos / a pagar. */
   onSetPaidMany: (ids: string[], paid: boolean) => Promise<void>
   onPostpone: (id: string) => Promise<void>
+  /** Edita uma parcela e leva a mesma mudança às parcelas seguintes do parcelamento. */
+  onUpdateFollowing: (id: string, patch: Partial<Transaction>) => Promise<void>
   onUpdateTransaction: (
     id: string,
     patch: Partial<
@@ -241,6 +243,7 @@ export default function MonthDetail({
   onSetPaidMany,
   onPostpone,
   onUpdateTransaction,
+  onUpdateFollowing,
   onDeleteTransaction,
 }: Props) {
   const { month } = summary
@@ -568,8 +571,9 @@ export default function MonthDetail({
         savingsAccounts={savingsAccounts}
         onNewCard={() => setNewCardOpen(true)}
         onCancel={() => setEditingId(null)}
-        onSave={async (patch) => {
-          await onUpdateTransaction(t.id, patch)
+        onSave={async (patch, scope) => {
+          if (scope === 'following') await onUpdateFollowing(t.id, patch)
+          else await onUpdateTransaction(t.id, patch)
           setEditingId(null)
         }}
       />
@@ -1417,9 +1421,11 @@ function TransactionEditRow({
         | 'month'
       >
     >,
+    scope?: 'one' | 'following',
   ) => Promise<void>
   onCancel: () => void
 }) {
+  const [scope, setScope] = useState<'one' | 'following'>('one')
   const [description, setDescription] = useState(tx.description)
   const [amount, setAmount] = useState(
     Number(tx.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
@@ -1465,7 +1471,7 @@ function TransactionEditRow({
             })()
           : { year: Number(occurredOn.slice(0, 4)), month: Number(occurredOn.slice(5, 7)) }
         : {}),
-    })
+    }, tx.group_id ? scope : 'one')
     setBusy(false)
   }
 
@@ -1579,6 +1585,28 @@ function TransactionEditRow({
             pago
           </label>
         </div>
+        {tx.group_id && (
+          <fieldset className="space-y-1">
+            <legend className="mb-1 text-[11px] text-slate-400">Parcelamento: valer para</legend>
+            {(
+              [
+                ['one', 'Só esta parcela'],
+                ['following', 'Esta e as seguintes (data, vencimento, valor, categoria… andam juntos)'],
+              ] as const
+            ).map(([v, label]) => (
+              <label key={v} className="flex cursor-pointer items-start gap-2 text-xs text-slate-200">
+                <input
+                  type="radio"
+                  name="installment-scope"
+                  className="mt-0.5 accent-emerald-500"
+                  checked={scope === v}
+                  onChange={() => setScope(v)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="flex gap-2">
           <button type="submit" className="btn-primary flex-1 py-1.5" disabled={busy}>
             {busy ? 'Salvando…' : 'Salvar'}

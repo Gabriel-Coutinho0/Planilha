@@ -330,6 +330,24 @@ export default function Dashboard() {
     })
   }
 
+  /** Edita a parcela e leva a mesma mudança às seguintes do parcelamento. */
+  async function updateFollowingUndo(id: string, patch: TxPatch) {
+    const base = data.transactions.find((t) => t.id === id)
+    if (!base) return
+    const old = snapshot(base, patch) as TxPatch
+    const { count, undo } = await data.updateFollowing(base, patch)
+    await data.updateTransaction(id, patch)
+    showToast(
+      count > 0
+        ? `Parcela e mais ${count} ${count === 1 ? 'seguinte atualizada' : 'seguintes atualizadas'}.`
+        : 'Parcela atualizada (não há parcelas seguintes).',
+      async () => {
+        await data.applyPatches([{ id, patch: old }, ...undo])
+        setToast(null)
+      },
+    )
+  }
+
   async function setPaidUndo(id: string, paid: boolean) {
     await data.setPaid(id, paid)
     showToast(paid ? 'Marcado como pago.' : 'Marcado como a pagar.', async () => {
@@ -785,6 +803,7 @@ export default function Dashboard() {
             onPayFixedBoleto={(f) => setBoletoTarget({ kind: 'fixed', f, month })}
             onPostpone={data.postponeTransaction}
             onUpdateTransaction={updateTransactionUndo}
+            onUpdateFollowing={updateFollowingUndo}
             onDeleteTransaction={handleDeleteTransaction}
             loadMonth={data.loadMonthTransactions}
             onCopyTransactions={data.copyTransactions}
