@@ -179,6 +179,16 @@ interface YearData {
       >
     >,
   ) => Promise<void>
+  /**
+   * Aplica a mesma mudança às parcelas seguintes do parcelamento de `base` (data, vencimento e mês andam
+   * o mesmo número de meses; valor e categoria/banco/forma/cartão viram os mesmos). Devolve como desfazer.
+   */
+  updateFollowing: (
+    base: Transaction,
+    patch: Partial<Transaction>,
+  ) => Promise<{ count: number; undo: Array<{ id: string; patch: Partial<Transaction> }> }>
+  /** Grava campos em vários lançamentos de uma vez (usado pra desfazer). */
+  applyPatches: (list: Array<{ id: string; patch: Partial<Transaction> }>) => Promise<void>
   /** Reinsere um lançamento removido (undo), mantendo o mesmo id. */
   restoreTransaction: (tx: Transaction) => Promise<void>
   /** Marca vários lançamentos (de qualquer ano) como pagos/não pagos de uma vez. */
@@ -938,6 +948,80 @@ export function useYearData(userId: string, year: number): YearData {
         throw e
       }
       touchTx()
+    },
+    async updateFollowing(base, patch) {
+      if (!base.group_id) return { count: 0, undo: [] }
+      const uid = DEMO ? 'demo' : userId
+      const all = await groupTransactions(uid, base.group_id)
+      const n = (t: Transaction) => Number(/\((\d+)\/\d+\)\s*$/.exec(t.description)?.[1] ?? NaN)
+      const following = all.filter((t) => {
+        if (t.id === base.id) return false
+        const a = n(t)
+        const b = n(base)
+        return Number.isNaN(a) || Number.isNaN(b) ? t.occurred_on > base.occurred_on : a > b
+      })
+      const mo = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7))
+      const same = (a?: string | null, b?: string | null) => (a ?? '').slice(0, 10) === (b ?? '').slice(0, 10)
+      const dDate = patch.occurred_on && !same(patch.occurred_on, base.occurred_on) ? mo(patch.occurred_on) - mo(base.occurred_on) : 0
+      const dDue =
+        patch.due_date && base.due_date && !same(patch.due_date, base.due_date) ? mo(patch.due_date) - mo(base.due_date) : 0
+      const dMonth =
+        patch.year != null && patch.month != null ? patch.year * 12 + patch.month - (base.year * 12 + base.month) : 0
+      const shiftISO = (iso: string, d: number) => {
+        const k = mo(iso) - 1 + d
+        return shiftDate(iso, Math.floor(k / 12), (k % 12) + 1)
+      }
+      // campos que viram iguais em todas as parcelas
+      const common: Partial<Transaction> = {}
+      for (const f of ['amount', 'category', 'bank', 'method', 'card_id', 'note'] as const) {
+        if (f in patch && patch[f] !== base[f]) (common as Record<string, unknown>)[f] = patch[f]
+      }
+      const undo: Array<{ id: string; patch: Partial<Transaction> }> = []
+      for (const t of following) {
+        const p: Partial<Transaction> = { ...common }
+        if (dDate) p.occurred_on = shiftISO(t.occurred_on, dDate)
+        if (dDue && t.due_date) p.due_date = shiftISO(t.due_date, dDue)
+        if (dMonth) {
+          const k = t.year * 12 + t.month - 1 + dMonth
+          p.year = Math.floor(k / 12)
+          p.month = (k % 12) + 1
+        }
+        if (p.amount !== undefined && t.my_amount != null && p.amount !== Number(t.amount)) {
+          p.my_amount = await rescaleShares(uid, t, p.amount)
+        }
+        if (Object.keys(p).length === 0) continue
+        const old: Record<string, unknown> = {}
+        for (const k of Object.keys(p)) old[k] = (t as unknown as Record<string, unknown>)[k]
+        undo.push({ id: t.id, patch: old as Partial<Transaction> })
+        if (DEMO) {
+          const it = demoStore.transactions.find((x) => x.id === t.id)
+          if (it) {
+            Object.assign(it, p)
+            await syncTxMovement('demo', it)
+          }
+        } else {
+          const { error } = await supabase.from('transactions').update(p).eq('id', t.id)
+          if (error) throw error
+          await syncTxMovement(userId, { ...t, ...p })
+        }
+      }
+      await reload()
+      return { count: undo.length, undo }
+    },
+    async applyPatches(list) {
+      for (const { id, patch } of list) {
+        if (DEMO) {
+          const it = demoStore.transactions.find((x) => x.id === id)
+          if (it) {
+            Object.assign(it, patch)
+            await syncTxMovement('demo', it)
+          }
+        } else {
+          const { error } = await supabase.from('transactions').update(patch).eq('id', id)
+          if (error) throw error
+        }
+      }
+      await reload()
     },
     async postponeTransaction(id) {
       const tx = (DEMO ? demoStore.transactions : transactions).find((t) => t.id === id)
