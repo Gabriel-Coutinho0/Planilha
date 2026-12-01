@@ -45,6 +45,7 @@ import IncomesBlock from './IncomesBlock'
 import IncomeTemplatesPanel from './IncomeTemplatesPanel'
 import CashflowCard from './CashflowCard'
 import { computeCashflow } from '../lib/cashflow'
+import { estimatedBalance } from '../lib/yield'
 import { useCashflowSources } from '../lib/useCashflow'
 import { monthIncomeItems, templateAppliesToMonth, type IncomeItem } from '../lib/incomes'
 import ImportStatementModal from './ImportStatementModal'
@@ -202,6 +203,40 @@ export default function Dashboard() {
         : [thisMonth]
 
   const selected = data.summaries.find((s) => s.month === month) ?? null
+  const isCurrentMonthView = year === thisYear && month === thisMonth
+  // saldo do card: contas + caixinhas (padrão) ou só contas; a escolha fica neste navegador
+  const [withCaixinhas, setWithCaixinhasState] = useState(() => {
+    try {
+      return localStorage.getItem('saldo-caixinhas') !== 'off'
+    } catch {
+      return true
+    }
+  })
+  function setWithCaixinhas(v: boolean) {
+    setWithCaixinhasState(v)
+    try {
+      localStorage.setItem('saldo-caixinhas', v ? 'on' : 'off')
+    } catch {
+      // sem armazenamento: vale só nesta sessão
+    }
+  }
+  const caixinhas = useMemo(() => savings.accounts.filter((a) => a.kind === 'caixinha'), [savings.accounts])
+  // valor das caixinhas numa data, com o rendimento estimado até ela (o mesmo cálculo do card da caixinha)
+  const caixinhasAt = useCallback(
+    (dateISO: string, yieldUntil?: string) =>
+      caixinhas.reduce(
+        (s, a) =>
+          s +
+          estimatedBalance(
+            savings.movements.filter((m) => m.account_id === a.id && m.occurred_on.slice(0, 10) <= dateISO),
+            savings.cdiRate,
+            a.cdi_percent ?? null,
+            yieldUntil ?? dateISO,
+          ).balance,
+        0,
+      ),
+    [caixinhas, savings.movements, savings.cdiRate],
+  )
   const cashflow = useMemo(
     () =>
       computeCashflow({
@@ -216,6 +251,7 @@ export default function Dashboard() {
         fixedExpenses: data.fixedExpenses,
         paidFixedNow: cashSources.paidFixedNow,
         unpaidDebts: debts.debts.filter((d) => !d.paid),
+        caixinhasAt: withCaixinhas && caixinhas.length > 0 ? caixinhasAt : undefined,
       }),
     [
       year,
@@ -226,6 +262,9 @@ export default function Dashboard() {
       data.incomeTemplates,
       data.fixedExpenses,
       debts.debts,
+      withCaixinhas,
+      caixinhas,
+      caixinhasAt,
     ],
   )
 
@@ -766,6 +805,9 @@ export default function Dashboard() {
                   month={month}
                   flow={cashflow}
                   hasAccounts={savings.accounts.some((a) => a.kind === 'conta')}
+                  hasCaixinhas={caixinhas.length > 0}
+                  withCaixinhas={withCaixinhas}
+                  onWithCaixinhas={setWithCaixinhas}
                 />
                 {savings.accounts.length > 0 && (
                   <div className="mb-4">
@@ -778,6 +820,11 @@ export default function Dashboard() {
                       <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-300">
                         <span className="text-[10px] text-slate-400">{monthAccountsOpen ? '▾' : '▸'}</span>
                         Contas
+                        {!isCurrentMonthView && (
+                          <span className="rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                            saldo de hoje
+                          </span>
+                        )}
                       </span>
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400">
                         {savings.accounts.map((a) => (
