@@ -27,6 +27,11 @@ export interface Cashflow {
   expensesPending: number
   /** Compras de cartão da fatura do mês (a que aparece na lista do mês). */
   invoicesPending: number
+  /** Quanto de inicial/saldo/previsto é das contas e quanto é das caixinhas (só quando elas entram). */
+  parts: {
+    contas: { initial: number; balance: number; expected: number }
+    caixinhas: { initial: number; balance: number; expected: number } | null
+  }
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -46,6 +51,11 @@ interface Input {
   paidFixedNow: Set<string>
   /** Dívidas minhas com pessoas ainda não pagas. */
   unpaidDebts?: Array<{ year: number; month: number; amount: number }>
+  /**
+   * Valor das caixinhas com os movimentos até `dateISO` e o rendimento estimado até `yieldUntil`
+   * (padrão: a mesma data). Com isso, o saldo soma as caixinhas; sem, mostra só as contas bancárias.
+   */
+  caixinhasAt?: (dateISO: string, yieldUntil?: string) => number
 }
 
 /**
@@ -54,8 +64,36 @@ interface Input {
  * Receitas a receber sem conta de destino não entram (elas não mexem no saldo das contas).
  */
 export function computeCashflow(inp: Input): Cashflow {
-  // contas e caixinhas contam no saldo (guardar numa caixinha não é gasto); investimento fica de fora
-  const contaIds = new Set(inp.accounts.filter((a) => a.kind === 'conta' || a.kind === 'caixinha').map((a) => a.id))
+  const base = contasFlow(inp)
+  if (!inp.caixinhasAt) return base
+  // caixinhas: o que tinha no começo do mês, no fim (ou hoje) e, pra frente, fica como está hoje
+  const today = `${inp.now.getFullYear()}-${pad(inp.now.getMonth() + 1)}-${pad(inp.now.getDate())}`
+  const lastDay = (y: number, m: number) => `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`
+  const prev = inp.month === 1 ? { y: inp.year - 1, m: 12 } : { y: inp.year, m: inp.month - 1 }
+  let cx: { initial: number; balance: number; expected: number }
+  if (base.kind === 'past') {
+    const end = inp.caixinhasAt(lastDay(inp.year, inp.month))
+    cx = { initial: inp.caixinhasAt(lastDay(prev.y, prev.m)), balance: end, expected: end }
+  } else {
+    // como nas contas, o mês atual conta todos os movimentos dele; o rendimento vai só até hoje
+    const cur = inp.caixinhasAt(lastDay(inp.now.getFullYear(), inp.now.getMonth() + 1), today)
+    cx =
+      base.kind === 'current'
+        ? { initial: inp.caixinhasAt(lastDay(prev.y, prev.m)), balance: cur, expected: cur }
+        : { initial: cur, balance: cur, expected: cur }
+  }
+  return {
+    ...base,
+    initial: base.initial + cx.initial,
+    balance: base.balance + cx.balance,
+    expected: base.expected + cx.expected,
+    parts: { contas: base.parts.contas, caixinhas: cx },
+  }
+}
+
+/** Saldo só das contas bancárias (o dinheiro do dia a dia). */
+function contasFlow(inp: Input): Cashflow {
+  const contaIds = new Set(inp.accounts.filter((a) => a.kind === 'conta').map((a) => a.id))
   const moves = inp.movements.filter((m) => contaIds.has(m.account_id))
   const sum = (pred: (date: string) => boolean) =>
     moves.reduce((s, m) => {
@@ -81,6 +119,7 @@ export function computeCashflow(inp: Input): Cashflow {
       incomesPending: 0,
       expensesPending: 0,
       invoicesPending: 0,
+      parts: { contas: { initial: sum((d) => d < startOf(inp.year, inp.month)), balance, expected: balance }, caixinhas: null },
     }
   }
 
@@ -142,6 +181,7 @@ export function computeCashflow(inp: Input): Cashflow {
       incomesPending: p.incomes,
       expensesPending: p.expenses,
       invoicesPending: p.invoices,
+      parts: { contas: { initial, balance, expected }, caixinhas: null },
     }
   }
   return result as Cashflow
