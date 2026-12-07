@@ -11,6 +11,7 @@ import { resyncFixedMovementAmount, syncFixedMovement } from './fixedMovement'
 import { templateAppliesToMonth } from './incomes'
 import { applySplit, clearSharesForTx, groupTransactions, rescaleShares } from './shares'
 import { clearFixedShares } from './fixedShares'
+import { saveItems } from './items'
 import { fixedSpent, spent as spentOf } from './split'
 import type {
   ExtraIncome,
@@ -136,6 +137,8 @@ interface YearData {
     recurring_id?: string | null
     /** Nomes das pessoas com quem dividir (parte igual pra cada uma, e uma pra mim). */
     split?: Array<{ name: string; amount: number }>
+    /** Itens que compõem o lançamento (ex.: carne, cebola…). */
+    items?: Array<{ name: string; amount: number }>
   }) => Promise<void>
   addInstallments: (p: {
     description: string
@@ -738,12 +741,14 @@ export function useYearData(userId: string, year: number): YearData {
         demoStore.transactions.push(created)
         await syncTxMovement('demo', created)
         if (t.split?.length) await applySplit('demo', [created], created, t.split)
+        if (t.items?.length) await saveItems('demo', created.id, t.items)
         await reload()
         return
       }
       const { data, error } = await supabase.from('transactions').insert(row).select('*').single()
       if (error) throw error
       await syncTxMovement(userId, data as Transaction)
+      if (t.items?.length) await saveItems(userId, (data as Transaction).id, t.items)
       if (t.split?.length) {
         const made = data as Transaction
         await applySplit(userId, [made], made, t.split)

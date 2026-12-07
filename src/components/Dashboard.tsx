@@ -16,7 +16,7 @@ import { useRecurring } from '../lib/useRecurring'
 import { useCommitments } from '../lib/useCommitments'
 import { useRules } from '../lib/useRules'
 import { useInstallments } from '../lib/useInstallments'
-import { fixedAt, fixedForMonth } from '../lib/fixedExpense'
+import { fixedAppliesToMonth, fixedAt, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
 import { refreshChangeMyAmounts, type AmountScope } from '../lib/fixedChanges'
 import { buildInvoices, invoiceMonthKey, type Invoice } from '../lib/invoices'
 import {
@@ -39,6 +39,8 @@ import DebtsPanel from './DebtsPanel'
 import { BottomNav, Sidebar, type View } from './AppNav'
 import SettleModal from './SettleModal'
 import { useDebts } from '../lib/useDebts'
+import { useItems } from '../lib/useItems'
+import { saveItems } from '../lib/items'
 import { addDebt, applySettlement, planSettlement, removeDebt, setDebtPaid, settleOffers, undoSettlement } from '../lib/debts'
 import InstallmentModal from './InstallmentModal'
 import BillsPanel from './BillsPanel'
@@ -117,6 +119,7 @@ export default function Dashboard() {
   const shares = useShares(DEMO ? 'demo' : user!.id, data.transactions, data.fixedExpenses, sharesUpToKey)
   const [monthAccountsOpen, setMonthAccountsOpen] = useState(false)
   const debts = useDebts(DEMO ? 'demo' : user!.id)
+  const txItems = useItems(DEMO ? 'demo' : user!.id, [data.transactions])
   const [settlePerson, setSettlePerson] = useState<string | null>(null)
   const settleOffersMap = useMemo(() => settleOffers(shares.shares, debts.debts), [shares.shares, debts.debts])
   const [splitTarget, setSplitTarget] = useState<Transaction | null>(null)
@@ -201,7 +204,7 @@ export default function Dashboard() {
       ? Array.from({ length: 12 }, (_, i) => i + 1)
       : year > thisYear
         ? []
-        : [thisMonth]
+        : Array.from({ length: thisMonth }, (_, i) => i + 1)
 
   const selected = data.summaries.find((s) => s.month === month) ?? null
   const isCurrentMonthView = year === thisYear && month === thisMonth
@@ -284,7 +287,18 @@ export default function Dashboard() {
   const overdue = data.transactions.filter(
     (t) => !t.paid && t.due_date != null && t.due_date < today,
   )
-  const overdueTotal = overdue.reduce((s, t) => s + Number(t.amount), 0)
+  // gastos fixos de meses que já passaram e ficaram sem pagamento (desde que o fixo foi cadastrado)
+  const overdueFixed =
+    year === thisYear
+      ? data.fixedExpenses.flatMap((f) =>
+          Array.from({ length: thisMonth - 1 }, (_, i) => i + 1)
+            .filter((m) => fixedAppliesToMonth(f, year, m) && isFixedLate(f, year, m) && !data.isFixedPaid(f.id, m))
+            .map((m) => fixedAt(f, year, m)),
+        )
+      : []
+  const overdueCount = overdue.length + overdueFixed.length
+  const overdueTotal =
+    overdue.reduce((s, t) => s + Number(t.amount), 0) + overdueFixed.reduce((s, f) => s + Number(f.amount), 0)
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
@@ -701,7 +715,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {view === 'month' && overdue.length > 0 && (
+        {view === 'month' && overdueCount > 0 && (
           <a
             href="#contas-a-pagar"
             onClick={(e) => {
@@ -716,7 +730,7 @@ export default function Dashboard() {
             className="flex items-center justify-between gap-3 rounded-2xl border border-rose-800 bg-rose-950/40 px-3 py-2 text-xs text-rose-100 transition hover:bg-rose-950/60 sm:px-4 sm:py-3 sm:text-sm"
           >
             <span className="font-semibold">
-              ⚠️ {overdue.length} {overdue.length === 1 ? 'conta atrasada' : 'contas atrasadas'} —{' '}
+              ⚠️ {overdueCount} {overdueCount === 1 ? 'conta atrasada' : 'contas atrasadas'} —{' '}
               {formatBRL(overdueTotal)}
             </span>
             <span className="shrink-0 text-xs text-rose-300 underline">ver contas</span>
@@ -793,6 +807,12 @@ export default function Dashboard() {
             onPostpone={data.postponeTransaction}
             onUpdateTransaction={updateTransactionUndo}
             onUpdateFollowing={updateFollowingUndo}
+            itemsByTx={txItems.byTx}
+            onSaveItems={async (txId, items) => {
+              await saveItems(DEMO ? 'demo' : user!.id, txId, items)
+              await txItems.reload()
+              showToast('Itens salvos.')
+            }}
             onDeleteTransaction={handleDeleteTransaction}
             loadMonth={data.loadMonthTransactions}
             onCopyTransactions={data.copyTransactions}

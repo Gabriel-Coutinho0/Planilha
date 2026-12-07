@@ -18,6 +18,7 @@ import type {
   FixedShareStatus,
   FixedChange,
   Debt,
+  TxItem,
   DebtSettlement,
 } from '../types'
 
@@ -52,6 +53,7 @@ export const demoStore = {
   fixedShareStatus: [] as FixedShareStatus[],
   fixedChanges: [] as FixedChange[],
   debts: [] as Debt[],
+  items: [] as TxItem[],
   settlements: [] as DebtSettlement[],
   categories: defaultCategoryList() as Category[],
   budgets: [

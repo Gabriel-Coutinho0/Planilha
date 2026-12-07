@@ -5,7 +5,7 @@ import MethodBadge from './MethodBadge'
 import CategoryTag from './CategoryTag'
 import BankTag from './BankTag'
 import NoteText from './NoteText'
-import { fixedAppliesToMonth, fixedAt } from '../lib/fixedExpense'
+import { fixedAppliesToMonth, fixedAt, isFixedLate } from '../lib/fixedExpense'
 
 const NO_BANK = 'Sem banco'
 const NO_CATEGORY = 'Sem categoria'
@@ -78,7 +78,10 @@ export default function BillsPanel({
     const fixedRows: Row[] = []
     for (const m of fixedMonths) {
       for (const f of fixedExpenses) {
-        if (fixedAppliesToMonth(f, year, m) && !isFixedPaid(f.id, m)) {
+        // antes do mês em que o fixo foi cadastrado não cobra "atrasado"
+        const now = new Date()
+        const past = year * 12 + m < now.getFullYear() * 12 + now.getMonth() + 1
+        if (fixedAppliesToMonth(f, year, m) && !isFixedPaid(f.id, m) && (!past || isFixedLate(f, year, m))) {
           fixedRows.push({
             kind: 'fixed',
             key: `${f.id}-${m}`,
@@ -143,6 +146,9 @@ export default function BillsPanel({
               <span className="rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
                 fixo
               </span>
+              {isFixedLate(r.f, year, r.month) && (
+                <span className="font-semibold text-rose-400">atrasado</span>
+              )}
               <MethodBadge method={r.f.method} />
               <BankTag bank={r.f.bank} />
               <CategoryTag category={r.f.category} />

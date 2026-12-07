@@ -11,7 +11,7 @@ import type {
   Transaction,
 } from '../types'
 import { METHOD_LABEL } from '../types'
-import type { FixedShare, TxShare } from '../types'
+import type { FixedShare, TxItem, TxShare } from '../types'
 import { fixedSpent, resolveSplit, spent, type SplitRow } from '../lib/split'
 import SplitFields from './SplitFields'
 import { MONTHS, formatBRL, formatDate, parseAmount, todayISO } from '../lib/format'
@@ -20,7 +20,7 @@ import MethodBadge from './MethodBadge'
 import CategoryTag from './CategoryTag'
 import BankTag from './BankTag'
 import NoteText from './NoteText'
-import { fixedForMonth } from '../lib/fixedExpense'
+import { fixedForMonth, isFixedLate } from '../lib/fixedExpense'
 import type { AmountScope } from '../lib/fixedChanges'
 import AmountScopeOptions from './AmountScopeOptions'
 import { cardDueDate, cardStatementMonth, findDebitAccount } from '../lib/cards'
@@ -33,8 +33,14 @@ import BankOrCardField from './BankOrCardField'
 import CopyMonthModal from './CopyMonthModal'
 import { monthForecast } from '../lib/forecast'
 import CategoryOptions from './CategoryOptions'
+import ItemsEditor, { emptyItem, rowsToItems, type ItemRow } from './ItemsEditor'
+import TransactionDetail from './TransactionDetail'
+import type { ItemInput } from '../lib/items'
 
 interface Props {
+  /** Itens de cada lançamento (ex.: carne, cebola…). */
+  itemsByTx: Map<string, TxItem[]>
+  onSaveItems: (txId: string, items: ItemInput[]) => Promise<void>
   year: number
   summary: MonthSummary
   transactions: Transaction[]
@@ -133,6 +139,7 @@ interface Props {
     debit_account_id?: string | null
     recurring_id?: string | null
     split?: Array<{ name: string; amount: number }>
+    items?: Array<{ name: string; amount: number }>
   }) => Promise<void>
   onAddInstallments: (p: {
     description: string
@@ -189,11 +196,13 @@ const normText = (s: string) =>
 
 const NO_BANK = 'Sem banco'
 const NO_CATEGORY = 'Sem categoria'
+const NO_CARD = 'Sem cartão'
 
-type GroupBy = 'bank' | 'category' | 'none'
+type GroupBy = 'bank' | 'card' | 'category' | 'none'
 
 const GROUP_OPTIONS: { value: GroupBy; label: string }[] = [
   { value: 'bank', label: 'Banco' },
+  { value: 'card', label: 'Cartão' },
   { value: 'category', label: 'Categoria' },
   { value: 'none', label: 'Sem agrupar' },
 ]
@@ -244,6 +253,8 @@ export default function MonthDetail({
   onPostpone,
   onUpdateTransaction,
   onUpdateFollowing,
+  itemsByTx,
+  onSaveItems,
   onDeleteTransaction,
 }: Props) {
   const { month } = summary
@@ -291,6 +302,19 @@ export default function MonthDetail({
     })
   }
 
+  const cardLabel = (id: string | null) => (id ? (cards.find((c) => c.id === id)?.name ?? NO_CARD) : NO_CARD)
+
+  // O que foi gasto em cada cartão neste mês (compras da fatura + fixos no cartão)
+  const perCard = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const t of rows) if (t.card_id) map.set(cardLabel(t.card_id), (map.get(cardLabel(t.card_id)) ?? 0) + Number(t.amount))
+    for (const f of activeFixed) {
+      if (f.card_id) map.set(cardLabel(f.card_id), (map.get(cardLabel(f.card_id)) ?? 0) + Number(f.amount))
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, activeFixed, cards])
+
   // Soma dos gastos fixos por banco/categoria, pra somar junto do grupo de
   // "Lançamentos e contas" (sem duplicar a linha — o fixo já aparece na
   // lista de cima, aqui só entra no total do grupo).
@@ -298,17 +322,27 @@ export default function MonthDetail({
     const map = new Map<string, number>()
     if (groupBy === 'none') return map
     for (const f of activeFixed) {
-      const key = groupBy === 'bank' ? f.bank || NO_BANK : f.category || NO_CATEGORY
+      const key =
+        groupBy === 'bank'
+          ? f.bank || NO_BANK
+          : groupBy === 'card'
+            ? cardLabel(f.card_id)
+            : f.category || NO_CATEGORY
       map.set(key, (map.get(key) ?? 0) + Number(f.amount))
     }
     return map
-  }, [activeFixed, groupBy])
+  }, [activeFixed, groupBy, cards])
 
   const groups = useMemo(() => {
     if (groupBy === 'none') return null
     const map = new Map<string, Transaction[]>()
     for (const t of rows) {
-      const key = groupBy === 'bank' ? t.bank || NO_BANK : t.category || NO_CATEGORY
+      const key =
+        groupBy === 'bank'
+          ? t.bank || NO_BANK
+          : groupBy === 'card'
+            ? cardLabel(t.card_id)
+            : t.category || NO_CATEGORY
       const arr = map.get(key)
       if (arr) arr.push(t)
       else map.set(key, [t])
@@ -323,7 +357,7 @@ export default function MonthDetail({
         total: txs.reduce((s, t) => s + Number(t.amount), 0) + (fixedKeyTotals.get(name) ?? 0),
       }))
       .sort((a, b) => b.total - a.total)
-  }, [rows, groupBy, fixedKeyTotals])
+  }, [rows, groupBy, fixedKeyTotals, cards])
 
   const [desc, setDesc] = useState('')
   const [amount, setAmount] = useState('')
@@ -336,6 +370,8 @@ export default function MonthDetail({
   const [debit, setDebit] = useState(true)
   const [note, setNote] = useState('')
   const [splitRows, setSplitRows] = useState<SplitRow[]>([])
+  const [itemRows, setItemRows] = useState<ItemRow[]>([])
+  const [detailId, setDetailId] = useState<string | null>(null)
   const [paid, setPaidState] = useState(true)
   const [installments, setInstallments] = useState(false)
   const [repeat, setRepeat] = useState<'none' | 'fixed' | 'recurring'>('none')
@@ -534,6 +570,7 @@ export default function MonthDetail({
         debit_account_id: debitAccount && debit ? debitAccount.id : null,
         recurring_id: recurringId,
         split: splitNames,
+        items: rowsToItems(itemRows),
       })
     }
     setDesc('')
@@ -546,6 +583,7 @@ export default function MonthDetail({
     setDebit(true)
     setNote('')
     setSplitRows([])
+    setItemRows([])
     setPaidState(true)
     setInstallments(false)
     setRepeat('none')
@@ -589,6 +627,8 @@ export default function MonthDetail({
         onPayBoleto={t.method === 'boleto' && !t.paid ? () => onPayBoleto(t) : undefined}
         shares={sharesByTx.get(t.id)}
         onSplit={() => onSplit(t)}
+        itemsCount={itemsByTx.get(t.id)?.length ?? 0}
+        onDetail={() => setDetailId(t.id)}
         onEdit={() => setEditingId(t.id)}
         onRemove={() => onDeleteTransaction(t)}
       />
@@ -825,6 +865,25 @@ export default function MonthDetail({
               knownPeople={knownPeople}
               disabled={repeat === 'fixed'}
             />
+            {!installments && repeat === 'none' && (
+              <div>
+                {itemRows.length === 0 ? (
+                  <button type="button" className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setItemRows([emptyItem()])}>
+                    + detalhar itens (ex.: carne, cebola…)
+                  </button>
+                ) : (
+                  <div className="space-y-1.5 rounded-lg border border-slate-700/70 p-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-slate-300">Itens desta compra</p>
+                      <button type="button" className="text-[11px] text-slate-500 hover:text-slate-300" onClick={() => setItemRows([])}>
+                        remover itens
+                      </button>
+                    </div>
+                    <ItemsEditor rows={itemRows} onChange={setItemRows} total={parseAmount(amount)} />
+                  </div>
+                )}
+              </div>
+            )}
             <label className="flex items-center gap-1.5 text-xs text-slate-300">
               <input
                 type="checkbox"
@@ -960,7 +1019,12 @@ export default function MonthDetail({
                         </span>
                       )}
                       <CategoryTag category={f.category} />
-                      {!isPaid && <span className="text-[11px] text-amber-300">a pagar</span>}
+                      {!isPaid &&
+                        (isFixedLate(f, year, month) ? (
+                          <span className="text-[11px] font-semibold text-rose-400">atrasado</span>
+                        ) : (
+                          <span className="text-[11px] text-amber-300">a pagar</span>
+                        ))}
                     </span>
                     <NoteText
                       note={f.note}
@@ -1077,6 +1141,22 @@ export default function MonthDetail({
           </div>
         )}
       </div>
+      {perCard.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-800/30 px-3 py-2 text-xs text-slate-400">
+          <span className="font-semibold text-slate-300">Gasto por cartão</span>
+          {perCard.map(([name, total]) => (
+            <button
+              key={name}
+              type="button"
+              className="whitespace-nowrap hover:text-slate-200"
+              onClick={() => setGroupBy('card')}
+              title="Agrupar a lista por cartão"
+            >
+              💳 {name} <span className="font-semibold tabular-nums text-slate-200">{formatBRL(total)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {groups ? (
         groups.length === 0 ? (
           <p className="py-3 text-xs text-slate-500">Nada lançado neste mês.</p>
@@ -1192,6 +1272,33 @@ export default function MonthDetail({
       )}
 
       {/* modais vão pro <body>: dentro do card (backdrop-blur) o "fixed" ficaria preso ao card e fora da tela */}
+      {detailId && (() => {
+        const dt = transactions.find((x) => x.id === detailId)
+        if (!dt) return null
+        return (
+          <TransactionDetail
+            tx={dt}
+            cardName={cardName(dt.card_id)}
+            accountName={dt.paid ? accountName(dt.debit_account_id) : undefined}
+            shares={sharesByTx.get(dt.id)}
+            items={itemsByTx.get(dt.id) ?? []}
+            siblings={dt.group_id ? transactions.filter((x) => x.group_id === dt.group_id) : []}
+            today={today}
+            onClose={() => setDetailId(null)}
+            onTogglePaid={(v) => void onSetPaid(dt.id, v)}
+            onEdit={() => {
+              setDetailId(null)
+              setEditingId(dt.id)
+            }}
+            onSplit={() => {
+              setDetailId(null)
+              onSplit(dt)
+            }}
+            onSaveItems={(items) => onSaveItems(dt.id, items)}
+          />
+        )
+      })()}
+
       {copyOpen &&
         createPortal(
         <CopyMonthModal
@@ -1275,6 +1382,8 @@ function TransactionViewRow({
   onPostpone,
   shares,
   onSplit,
+  itemsCount,
+  onDetail,
   onEdit,
   onRemove,
 }: {
@@ -1287,6 +1396,8 @@ function TransactionViewRow({
   onPostpone: () => void
   shares?: TxShare[]
   onSplit: () => void
+  itemsCount: number
+  onDetail: () => void
   onEdit: () => void
   onRemove: () => void
 }) {
@@ -1303,10 +1414,11 @@ function TransactionViewRow({
         />
         <div
           className="min-w-0 flex-1 cursor-pointer text-left"
-          onClick={onEdit}
+          onClick={onDetail}
+          onKeyDown={(e) => e.key === 'Enter' && onDetail()}
           role="button"
           tabIndex={0}
-          title="Editar"
+          title="Ver detalhes"
         >
           <p className={`break-words ${tx.paid ? 'text-slate-300' : 'text-slate-100'}`}>
             {tx.description}
@@ -1329,6 +1441,11 @@ function TransactionViewRow({
               <span>{formatDate(tx.occurred_on)}</span>
             )}
             {!tx.paid && !overdue && <span className="text-amber-300">a pagar</span>}
+            {itemsCount > 0 && (
+              <span className="rounded bg-slate-700/60 px-1.5 py-0.5 font-semibold text-slate-300" title="Esta compra tem itens detalhados">
+                🧾 {itemsCount} {itemsCount === 1 ? 'item' : 'itens'}
+              </span>
+            )}
             {shares && shares.length > 0 && (
               <span
                 className="text-emerald-300"

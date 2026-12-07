@@ -14,7 +14,7 @@ import PeriodPicker from './PeriodPicker'
 
 type Period = 'year' | number
 /** category = por categoria; method = por forma de pagamento; bank = por banco. */
-type Dimension = 'category' | 'method' | 'bank'
+type Dimension = 'category' | 'method' | 'card' | 'bank'
 type View = 'bars' | 'donut'
 
 interface Props {
@@ -32,6 +32,7 @@ const NO_CATEGORY = 'Sem categoria'
 const FIXED_NO_CATEGORY = 'Fixos'
 const NO_METHOD = 'Sem forma'
 const NO_BANK = 'Sem banco'
+const NO_CARD = 'Sem cartão'
 const NEUTRAL = '#64748b'
 
 const METHOD_COLOR: Record<PaymentMethod, string> = {
@@ -78,14 +79,23 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
     [transactions, period],
   )
 
+  const cardName = (id: string | null) => (id ? (cards.find((c) => c.id === id)?.name ?? NO_CARD) : NO_CARD)
   const txKey = (t: Transaction) =>
-    dim === 'category' ? t.category || NO_CATEGORY : dim === 'method' ? methodName(t.method) : t.bank || NO_BANK
+    dim === 'category'
+      ? t.category || NO_CATEGORY
+      : dim === 'method'
+        ? methodName(t.method)
+        : dim === 'card'
+          ? cardName(t.card_id)
+          : t.bank || NO_BANK
   const fixedKey = (f: FixedExpense) =>
     dim === 'category'
       ? f.category || FIXED_NO_CATEGORY
       : dim === 'method'
         ? methodName(f.method)
-        : f.bank || cards.find((c) => c.id === f.card_id)?.bank || NO_BANK
+        : dim === 'card'
+          ? cardName(f.card_id)
+          : f.bank || cards.find((c) => c.id === f.card_id)?.bank || NO_BANK
 
   const data = useMemo(() => {
     const map = new Map<string, number>()
@@ -102,7 +112,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
 
   // bancos: cor pela ordem alfabética (sem duas cores iguais até 10 bancos)
   const bankColors = useMemo(() => {
-    const names = data.map((d) => d.name).filter((n) => n !== NO_BANK).sort()
+    const names = data.map((d) => d.name).filter((n) => n !== NO_BANK && n !== NO_CARD).sort()
     return new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]]))
   }, [data])
 
@@ -112,7 +122,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
       const m = METHOD_BY_LABEL.get(name)
       return m ? METHOD_COLOR[m] : NEUTRAL
     }
-    return name === NO_BANK ? NEUTRAL : bankColors.get(name) ?? NEUTRAL
+    return name === NO_BANK || name === NO_CARD ? NEUTRAL : bankColors.get(name) ?? NEUTRAL
   }
 
   const active = selected != null && data.some((d) => d.name === selected) ? selected : null
@@ -153,7 +163,13 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
   const toggle = (name: string) => setSelected((cur) => (cur === name ? null : name))
   const pct = (v: number) => (total > 0 ? Math.round((v / total) * 100) : 0)
   const title =
-    dim === 'category' ? 'Gastos por categoria' : dim === 'method' ? 'Gastos por forma de pagamento' : 'Gastos por banco'
+    dim === 'category'
+      ? 'Gastos por categoria'
+      : dim === 'method'
+        ? 'Gastos por forma de pagamento'
+        : dim === 'card'
+          ? 'Gastos por cartão'
+          : 'Gastos por banco'
 
   const marker = (name: string, size = 'h-3.5 w-3.5') =>
     dim === 'category' ? (
@@ -191,6 +207,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
           seg(
             [
               ['method', 'Forma'],
+              ['card', 'Cartão'],
               ['bank', 'Banco'],
             ],
             dim,
