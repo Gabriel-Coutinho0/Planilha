@@ -63,16 +63,17 @@ export function useCards(
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
-  // fixos de cartão olham o mês passado e o atual: a fatura que vence agora costuma ser a do mês passado
-  const prevY = month === 1 ? year - 1 : year
-  const prevM = month === 1 ? 12 : month - 1
+  // fixos de cartão: o mês passado (a fatura que vence agora costuma ser a dele), o atual e os 12 seguintes
+  // (as faturas futuras também levam os fixos, como previsão)
   const fixedMonths = useMemo(
-    () => [
-      { y: prevY, m: prevM },
-      { y: year, m: month },
-    ],
-    [prevY, prevM, year, month],
+    () =>
+      Array.from({ length: 14 }, (_, i) => {
+        const k = year * 12 + (month - 1) + (i - 1)
+        return { y: Math.floor(k / 12), m: (k % 12) + 1 }
+      }),
+    [year, month],
   )
+  const nowKey = year * 12 + month
 
   // cartões e configurações mudam pouco: carregam uma vez (e quando você edita)
   const loadStatic = useCallback(async () => {
@@ -183,9 +184,12 @@ export function useCards(
   const used = useMemo(() => {
     const u: Record<string, number> = {}
     for (const t of pendingTx) if (t.card_id) u[t.card_id] = (u[t.card_id] ?? 0) + Number(t.amount)
-    for (const f of pendingFixed) if (f.card_id) u[f.card_id] = (u[f.card_id] ?? 0) + Number(f.amount)
+    // fixos dos meses seguintes ainda não consomem limite: só o mês passado e o atual
+    for (const f of pendingFixed) {
+      if (f.card_id && f.fy * 12 + f.fm <= nowKey) u[f.card_id] = (u[f.card_id] ?? 0) + Number(f.amount)
+    }
     return u
-  }, [pendingTx, pendingFixed])
+  }, [pendingTx, pendingFixed, nowKey])
 
   return {
     loading,

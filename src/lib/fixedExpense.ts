@@ -20,6 +20,17 @@ export function fixedMonthsInYear(f: FixedExpense, year: number): number {
   return count
 }
 
+/** Mês (ano*12 + mês) em que o gasto fixo foi cadastrado: antes disso ele não aparece como "atrasado". */
+export function fixedCreatedKey(f: FixedExpense): number {
+  return Number(f.created_at.slice(0, 4)) * 12 + Number(f.created_at.slice(5, 7))
+}
+
+/** Mês já passado e, desde que o gasto fixo existe, sem pagamento: está atrasado. */
+export function isFixedLate(f: FixedExpense, year: number, month: number, now = new Date()): boolean {
+  const k = year * 12 + month
+  return k < now.getFullYear() * 12 + now.getMonth() + 1 && k >= fixedCreatedKey(f)
+}
+
 /** O gasto fixo com o valor (e a minha parte) que valem num mês, considerando os reajustes. */
 export function fixedAt(f: FixedExpense, year: number, month: number): FixedExpense {
   const key = year * 12 + month

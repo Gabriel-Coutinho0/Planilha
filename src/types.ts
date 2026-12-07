@@ -134,6 +134,17 @@ export interface DebtSettlement {
   created_at: string
 }
 
+/** Item de um lançamento (ex.: "carne" R$ 50 numa compra de mercado de R$ 100). */
+export interface TxItem {
+  id: string
+  user_id: string
+  transaction_id: string
+  name: string
+  amount: number
+  position: number
+  created_at: string
+}
+
 /** Se a pessoa já pagou a parte dela do gasto fixo num mês. */
 export interface FixedShareStatus {
   user_id: string

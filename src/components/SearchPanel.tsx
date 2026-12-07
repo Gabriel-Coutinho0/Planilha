@@ -20,6 +20,7 @@ export default function SearchPanel({ year, transactions, cards, onOpenMonth }: 
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [bank, setBank] = useState('')
+  const [cardId, setCardId] = useState('')
   const [method, setMethod] = useState<PaymentMethod | ''>('')
   const [status, setStatus] = useState<'' | 'paid' | 'unpaid'>('')
 
@@ -35,6 +36,7 @@ export default function SearchPanel({ year, transactions, cards, onOpenMonth }: 
       .filter((t) => {
         if (category && (t.category ?? '') !== category) return false
         if (bank && (t.bank ?? '') !== bank) return false
+        if (cardId && t.card_id !== cardId) return false
         if (method && t.method !== method) return false
         if (status === 'paid' && !t.paid) return false
         if (status === 'unpaid' && t.paid) return false
@@ -47,10 +49,10 @@ export default function SearchPanel({ year, transactions, cards, onOpenMonth }: 
       })
       .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transactions, q, category, bank, method, status, cards])
+  }, [transactions, q, category, bank, cardId, method, status, cards])
 
   const total = results.reduce((s, t) => s + Number(t.amount), 0)
-  const filtering = q.trim() !== '' || category || bank || method || status
+  const filtering = q.trim() !== '' || category || bank || cardId || method || status
 
   const byMonth = useMemo(() => {
     const map = new Map<number, Transaction[]>()
@@ -77,6 +79,16 @@ export default function SearchPanel({ year, transactions, cards, onOpenMonth }: 
           <option value="">Categoria…</option>
           <CategoryOptions />
         </select>
+        {cards.length > 0 && (
+          <select className="input" value={cardId} onChange={(e) => setCardId(e.target.value)}>
+            <option value="">Cartão…</option>
+            {cards.map((c) => (
+              <option key={c.id} value={c.id}>
+                💳 {c.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select className="input" value={bank} onChange={(e) => setBank(e.target.value)}>
           <option value="">Banco…</option>
           {banks.map((b) => (
