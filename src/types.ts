@@ -134,6 +134,17 @@ export interface DebtSettlement {
   created_at: string
 }
 
+/** Atalho de transferência: origem, destino e valor já definidos. */
+export interface TransferPreset {
+  id: string
+  user_id: string
+  name: string
+  from_account_id: string
+  to_account_id: string
+  amount: number
+  created_at: string
+}
+
 /** Item de um lançamento (ex.: "carne" R$ 50 numa compra de mercado de R$ 100). */
 export interface TxItem {
   id: string
