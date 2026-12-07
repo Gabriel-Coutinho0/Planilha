@@ -170,73 +170,84 @@ export default function IncomesBlock({
                 const skipped = it.received && it.amount === 0 && it.templateId != null
                 return (
                   <li key={it.key} className="py-2 text-sm">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span title={it.received ? 'Recebida' : 'A receber'}>
-                        {skipped ? '⏭️' : it.received ? '✅' : '🕓'}
-                      </span>
-                      <span className="min-w-0 flex-1 text-slate-200">
-                        {it.description}
-                        <span className="ml-1.5 text-[11px] text-slate-500">
-                          {skipped ? 'pulada neste mês' : it.day ? `dia ${it.day}` : ''}
-                          {accountName(it.accountId) ? ` · ${accountName(it.accountId)}` : ''}
-                          {it.templateId ? ' · fixa' : ''}
-                          {it.received && it.receivedOn && !skipped
-                            ? ` · recebida em ${formatDate(it.receivedOn)}`
-                            : ''}
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        <span className="mt-0.5 shrink-0" title={it.received ? 'Recebida' : 'A receber'}>
+                          {skipped ? '⏭️' : it.received ? '✅' : '🕓'}
                         </span>
-                      </span>
-                      <span
-                        className={`shrink-0 tabular-nums ${it.received ? 'text-emerald-300' : 'text-slate-300'}`}
-                      >
-                        {skipped ? '—' : formatBRL(it.amount)}
-                      </span>
-                      {it.received ? (
-                        <button
-                          className="btn-ghost shrink-0 px-2 py-0.5 text-[11px]"
-                          onClick={() => void onUnreceive(it)}
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-slate-200">{it.description}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {[
+                              skipped ? 'pulada neste mês' : it.day ? `dia ${it.day}` : '',
+                              accountName(it.accountId) ?? '',
+                              it.templateId ? 'fixa' : '',
+                              it.received && it.receivedOn && !skipped ? `recebida em ${formatDate(it.receivedOn)}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 tabular-nums sm:hidden ${it.received ? 'text-emerald-300' : 'text-slate-300'}`}
                         >
-                          desfazer
-                        </button>
-                      ) : (
-                        <>
+                          {skipped ? '—' : formatBRL(it.amount)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-2 pl-7 sm:pl-0">
+                        <span
+                          className={`hidden shrink-0 tabular-nums sm:inline ${it.received ? 'text-emerald-300' : 'text-slate-300'}`}
+                        >
+                          {skipped ? '—' : formatBRL(it.amount)}
+                        </span>
+                        {it.received ? (
                           <button
-                            className="btn-primary shrink-0 px-2.5 py-0.5 text-[11px]"
-                            onClick={() => (receiving === it.key ? closePanels() : startReceive(it))}
+                            className="btn-ghost shrink-0 px-2 py-0.5 text-[11px]"
+                            onClick={() => void onUnreceive(it)}
                           >
-                            Receber
+                            desfazer
                           </button>
-                          {it.templateId != null && (
+                        ) : (
+                          <>
                             <button
-                              className="btn-ghost shrink-0 px-2 py-0.5 text-[11px]"
-                              onClick={() => void onSkip(it)}
-                              title="Não vai cair neste mês"
+                              className="btn-primary shrink-0 px-2.5 py-0.5 text-[11px]"
+                              onClick={() => (receiving === it.key ? closePanels() : startReceive(it))}
                             >
-                              pular
+                              Receber
                             </button>
-                          )}
-                        </>
-                      )}
-                      {!skipped && (
+                            {it.templateId != null && (
+                              <button
+                                className="btn-ghost shrink-0 px-2 py-0.5 text-[11px]"
+                                onClick={() => void onSkip(it)}
+                                title="Não vai cair neste mês"
+                              >
+                                pular
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!skipped && (
+                          <button
+                            className="btn-ghost shrink-0 px-2 py-0.5 text-[11px]"
+                            onClick={() => (editing === it.key ? closePanels() : startEdit(it))}
+                            title="Editar"
+                          >
+                            editar
+                          </button>
+                        )}
                         <button
-                          className="btn-ghost shrink-0 px-2 py-0.5 text-[11px]"
-                          onClick={() => (editing === it.key ? closePanels() : startEdit(it))}
-                          title="Editar"
+                          className="btn-danger shrink-0 px-2 py-0.5 text-xs"
+                          onClick={() => {
+                            if (it.templateId) {
+                              closePanels()
+                              setRemoving(removing === it.key ? null : it.key)
+                            } else void onRemove(it)
+                          }}
+                          title="Remover"
                         >
-                          editar
+                          ✕
                         </button>
-                      )}
-                      <button
-                        className="btn-danger shrink-0 px-2 py-0.5 text-xs"
-                        onClick={() => {
-                          if (it.templateId) {
-                            closePanels()
-                            setRemoving(removing === it.key ? null : it.key)
-                          } else void onRemove(it)
-                        }}
-                        title="Remover"
-                      >
-                        ✕
-                      </button>
+                      </div>
                     </div>
 
                     {receiving === it.key && (

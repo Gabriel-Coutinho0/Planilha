@@ -403,7 +403,6 @@ export default function MonthDetail({
   const [installments, setInstallments] = useState(false)
   const [repeat, setRepeat] = useState<'none' | 'fixed' | 'recurring'>('none')
   const [count, setCount] = useState(2)
-  const [moreOpen, setMoreOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(!!autoFocusForm)
   const descRef = useRef<HTMLInputElement>(null)
   const [newCardOpen, setNewCardOpen] = useState(false)
@@ -796,7 +795,7 @@ export default function MonthDetail({
         {!appliedRule && category && keyword.length >= 3 && (
           <button
             type="button"
-            className="text-left text-[11px] text-sky-300/80 underline hover:text-sky-200"
+            className="block w-full text-left text-[11px] text-sky-300/80 underline hover:text-sky-200"
             onClick={() => void createRule()}
           >
             🪄 Sempre que a descrição tiver "{keyword}", usar {category}
@@ -819,20 +818,15 @@ export default function MonthDetail({
           />
         )}
 
-        <button
-          type="button"
-          className="text-[11px] font-medium text-slate-400 hover:text-slate-200"
-          onClick={() => setMoreOpen((v) => !v)}
-        >
-          {moreOpen ? '▾ menos opções' : '▸ mais opções (data, vencimento, parcelar, repetir, observação)'}
-        </button>
-        {repeat !== 'none' && (
-          <span className="ml-2 rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300">
-            🔁 {repeat === 'fixed' ? 'repete todo mês (fixo)' : 'repete todo mês (valor muda)'}
-          </span>
-        )}
-        {moreOpen && (
-          <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-700/60 pt-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Mais opções</p>
+          {repeat !== 'none' && (
+            <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300">
+              🔁 {repeat === 'fixed' ? 'repete todo mês (fixo)' : 'repete todo mês (valor muda)'}
+            </span>
+          )}
+        </div>
+        <div className="space-y-3">
             <textarea
               className="input w-full resize-y"
               rows={2}
@@ -840,7 +834,7 @@ export default function MonthDetail({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-            <div className="flex flex-wrap items-end gap-2">
+            <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
               <label className="flex flex-col gap-1 text-[11px] text-slate-400">
                 {installments ? '1ª parcela' : 'data'}
                 <input
@@ -868,13 +862,13 @@ export default function MonthDetail({
                     type="number"
                     min={2}
                     max={120}
-                    className="input w-20"
+                    className="input w-full"
                     value={count}
                     onChange={(e) => setCount(Math.max(2, Math.floor(Number(e.target.value) || 2)))}
                   />
                 </label>
               ) : (
-                <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-300">
+                <label className="flex items-center gap-1.5 self-center pt-4 text-xs text-slate-300">
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-emerald-500"
@@ -951,8 +945,7 @@ export default function MonthDetail({
                 </p>
               )}
             </div>
-          </div>
-        )}
+        </div>
       </form>
       )}
       </div>
