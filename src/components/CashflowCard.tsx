@@ -30,7 +30,7 @@ export default function CashflowCard({ year, month, flow, hasAccounts, hasCaixin
   const cx = flow.parts.caixinhas
   const split = (k: 'initial' | 'balance' | 'expected') =>
     cx ? (
-      <p className="mt-0.5 text-[10px] leading-tight text-slate-500 tabular-nums">
+      <p className="mt-0.5 hidden text-[10px] leading-tight text-slate-500 tabular-nums sm:block">
         contas {formatBRL(flow.parts.contas[k])}
         <br />
         caixinhas {formatBRL(cx[k])}
@@ -87,6 +87,24 @@ export default function CashflowCard({ year, month, flow, hasAccounts, hasCaixin
         {details ? '▾ esconder detalhes' : '▸ ver detalhes'}
       </button>
 
+      {details && cx && (
+        <ul className="mt-2 space-y-1 text-xs sm:hidden">
+          {(
+            [
+              ['Contas', flow.parts.contas],
+              ['Caixinhas', cx],
+            ] as const
+          ).map(([label, p]) => (
+            <li key={label} className="flex flex-wrap justify-between gap-x-3 text-slate-400">
+              <span className="font-semibold text-slate-300">{label}</span>
+              <span className="tabular-nums">
+                {past ? 'final' : 'saldo'} {formatBRL(p.balance)}
+                {!past && ` · previsto ${formatBRL(p.expected)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {details && !past && (
         <ul className="mt-2 space-y-1 text-xs">
           <li className="flex justify-between text-slate-400">

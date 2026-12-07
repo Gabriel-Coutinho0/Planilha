@@ -36,6 +36,7 @@ import { useCategoryData } from '../lib/useCategoryData'
 import SplitModal from './SplitModal'
 import SharesPanel from './SharesPanel'
 import DebtsPanel from './DebtsPanel'
+import { BottomNav, Sidebar, type View } from './AppNav'
 import SettleModal from './SettleModal'
 import { useDebts } from '../lib/useDebts'
 import { addDebt, applySettlement, planSettlement, removeDebt, setDebtPaid, settleOffers, undoSettlement } from '../lib/debts'
@@ -82,7 +83,7 @@ import ConfirmDialog from './ConfirmDialog'
 export default function Dashboard() {
   const { user } = useAuth()
   const [year, setYear] = useState(new Date().getFullYear())
-  const [view, setView] = useState<'month' | 'year' | 'cards' | 'accounts' | 'search' | 'config'>('month')
+  const [view, setView] = useState<View>('month')
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [cardModal, setCardModal] = useState<{ card?: Card } | null>(null)
   const [payInvoice, setPayInvoice] = useState<Invoice | null>(null)
@@ -654,11 +655,41 @@ export default function Dashboard() {
         />
   )
 
+  // mudar de tela volta ao topo (a página é longa e cada tela tem seu próprio assunto)
+  function changeView(v: View) {
+    setView(v)
+    window.scrollTo({ top: 0 })
+  }
+  const viewKey = year * 12 + (month - 1)
+  // até o mês em tela: o que as pessoas ainda me devem e o que ainda devo a elas
+  const owedToMe = shares.shares
+    .filter((x) => !x.paid && x.year * 12 + (x.month - 1) <= viewKey)
+    .reduce((t, x) => t + Number(x.amount), 0)
+  const iOwe = debts.debts
+    .filter((d) => !d.paid && d.year * 12 + (d.month - 1) <= viewKey)
+    .reduce((t, d) => t + Number(d.amount), 0)
+  const navBadges: Partial<Record<View, number>> = {
+    people:
+      shares.shares.filter((x) => !x.paid && x.year * 12 + (x.month - 1) <= viewKey).length +
+      debts.debts.filter((d) => !d.paid && d.year * 12 + (d.month - 1) <= viewKey).length,
+    cards: invoices.filter((i) => i.dueDate <= todayISO()).length,
+  }
+  const navActions = {
+    remindersSupported,
+    remindersOn,
+    onToggleReminders: () => void toggleReminders(),
+    onNotice: () => setNoticeOpen(true),
+    onInstallment: () => setInstallmentOpen(true),
+  }
+
   return (
     <div className="min-h-screen">
       <Header year={year} onYearChange={setYear} loading={data.loading} />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+      <div className="mx-auto flex max-w-7xl gap-6 px-4 lg:px-6">
+      <Sidebar view={view} onChange={changeView} badges={navBadges} actions={navActions} />
+
+      <main className="min-w-0 flex-1 space-y-4 py-4 pb-28 sm:space-y-6 sm:py-6 lg:pb-8">
         {data.error && (
           <div className="card border-rose-800 bg-rose-950/40 p-4 text-sm text-rose-200">
             <p className="font-semibold">Não consegui carregar os dados.</p>
@@ -670,7 +701,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {overdue.length > 0 && (
+        {view === 'month' && overdue.length > 0 && (
           <a
             href="#contas-a-pagar"
             onClick={(e) => {
@@ -682,7 +713,7 @@ export default function Dashboard() {
                 150,
               )
             }}
-            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-800 bg-rose-950/40 px-4 py-3 text-sm text-rose-100 transition hover:bg-rose-950/60"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-800 bg-rose-950/40 px-3 py-2 text-xs text-rose-100 transition hover:bg-rose-950/60 sm:px-4 sm:py-3 sm:text-sm"
           >
             <span className="font-semibold">
               ⚠️ {overdue.length} {overdue.length === 1 ? 'conta atrasada' : 'contas atrasadas'} —{' '}
@@ -692,12 +723,12 @@ export default function Dashboard() {
           </a>
         )}
 
-        {cardsOverLimit.map((c) => {
+        {view === 'month' && cardsOverLimit.map((c) => {
           const used = cards.usedOf(c.id)
           return (
             <div
               key={c.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-amber-800 bg-amber-950/40 px-4 py-3 text-sm text-amber-100"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-amber-800 bg-amber-950/40 px-3 py-2 text-xs text-amber-100 sm:px-4 sm:py-3 sm:text-sm"
             >
               <span className="font-semibold">
                 💳 {c.name}: {Math.round((used / Number(c.credit_limit)) * 100)}% do limite usado
@@ -707,12 +738,12 @@ export default function Dashboard() {
           )
         })}
 
-        {notices.notices.length > 0 && (
+        {view === 'month' && notices.notices.length > 0 && (
           <div className="space-y-2">
             {notices.notices.map((n) => (
               <div
                 key={n.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-sky-800 bg-sky-950/40 px-4 py-3 text-sm text-sky-100"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-sky-800 bg-sky-950/40 px-3 py-2 text-xs text-sky-100 sm:px-4 sm:py-3 sm:text-sm"
               >
                 <span className="font-medium">📌 {n.text}</span>
                 <button
@@ -727,49 +758,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {patrimonyEl}
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="scrollbar-none flex max-w-full overflow-x-auto rounded-lg bg-slate-800/60 p-0.5 text-sm font-semibold">
-            {(
-              [
-                ['month', 'Mês'],
-                ['year', 'Ano'],
-                ['cards', 'Cartões'],
-                ['accounts', 'Contas'],
-                ['search', 'Buscar'],
-                ['config', 'Configurar'],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1 transition sm:px-4 ${
-                  view === v ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {remindersSupported && (
-              <button
-                className={`btn-ghost whitespace-nowrap px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm ${remindersOn ? '!border-emerald-600 !text-emerald-300' : ''}`}
-                onClick={() => void toggleReminders()}
-                title="Notificação quando uma conta vencer amanhã ou hoje"
-              >
-                {remindersOn ? '🔔 Lembretes' : '🔕 Lembretes'}
-              </button>
-            )}
-            <button className="btn-ghost whitespace-nowrap px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm" onClick={() => setNoticeOpen(true)}>
-              + Aviso
-            </button>
-            <button className="btn-ghost whitespace-nowrap px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm" onClick={() => setInstallmentOpen(true)}>
-              + Parcelamento
-            </button>
-          </div>
-        </div>
+        {(view === 'month' || view === 'accounts' || view === 'year') && patrimonyEl}
 
         {view === 'month' && selected && (
           <MonthDetail
@@ -972,8 +961,22 @@ export default function Dashboard() {
           </MonthDetail>
         )}
 
-        {view === 'month' && (
+        {view === 'people' && (
           <>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {(
+                [
+                  ['Me devem', owedToMe, 'text-emerald-300'],
+                  ['Eu devo', iOwe, 'text-rose-300'],
+                  ['Saldo entre nós', owedToMe - iOwe, owedToMe - iOwe >= 0 ? 'text-emerald-300' : 'text-rose-300'],
+                ] as const
+              ).map(([label, value, tone]) => (
+                <div key={label} className="card px-2 py-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+                  <p className={`text-sm font-bold tabular-nums sm:text-base ${tone}`}>{formatBRL(value)}</p>
+                </div>
+              ))}
+            </div>
             <SharesPanel
               year={year}
               month={month}
@@ -1057,9 +1060,10 @@ export default function Dashboard() {
                 showToast('Abatimento desfeito.')
               }}
             />
-            {invoicesEl}
           </>
         )}
+
+        {view === 'month' && invoicesEl}
 
         {view === 'cards' && (
           <>
@@ -1240,6 +1244,9 @@ export default function Dashboard() {
         </>
         )}
       </main>
+      </div>
+
+      <BottomNav view={view} onChange={changeView} badges={navBadges} actions={navActions} />
 
       {noticeOpen && (
         <NoticeModal onClose={() => setNoticeOpen(false)} onAdd={notices.addNotice} />
@@ -1462,7 +1469,7 @@ export default function Dashboard() {
         />
       )}
 
-      <footer className="mx-auto max-w-6xl px-4 pb-8 pt-2 text-center text-[11px] text-slate-600">
+      <footer className="mx-auto hidden max-w-6xl px-4 pb-8 pt-2 text-center text-[11px] text-slate-600 lg:block">
         Dados isolados por conta via Supabase Row Level Security.
       </footer>
     </div>

@@ -7,7 +7,7 @@ interface Props {
 
 export default function Toast({ message, actionLabel, onAction, onClose }: Props) {
   return (
-    <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+    <div className="fixed inset-x-0 bottom-20 z-50 lg:bottom-4 flex justify-center px-4">
       <div className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm shadow-xl shadow-black/40">
         <span className="text-slate-200">{message}</span>
         {actionLabel && onAction && (
