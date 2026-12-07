@@ -179,7 +179,8 @@ export function analyze(inp: Input): Analysis {
   }
 
   // ---- categorias acima / abaixo da média
-  const above = slices.filter((s) => s.avg != null && s.value >= s.avg * ABOVE && s.value - s.avg >= MIN_DIFF)
+  // só compara com a média quando a categoria já existia nos meses anteriores (média 0 = categoria nova)
+  const above = slices.filter((s) => s.avg != null && s.avg > 0 && s.value >= s.avg * ABOVE && s.value - s.avg >= MIN_DIFF)
   for (const s of above.slice(0, 3)) {
     const diff = s.value - (s.avg as number)
     alerts.push({

@@ -36,6 +36,7 @@ import { useCategoryData } from '../lib/useCategoryData'
 import SplitModal from './SplitModal'
 import SharesPanel from './SharesPanel'
 import DebtsPanel from './DebtsPanel'
+import { VIEW_TITLE, useViewRoute } from '../lib/routes'
 import AnalysisPanel from './AnalysisPanel'
 import { analyze } from '../lib/insights'
 import { useCategories } from '../lib/categories'
@@ -90,7 +91,7 @@ import ConfirmDialog from './ConfirmDialog'
 export default function Dashboard() {
   const { user } = useAuth()
   const [year, setYear] = useState(new Date().getFullYear())
-  const [view, setView] = useState<View>('month')
+  const [view, goView] = useViewRoute()
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [cardModal, setCardModal] = useState<{ card?: Card } | null>(null)
   const [payInvoice, setPayInvoice] = useState<Invoice | null>(null)
@@ -103,6 +104,9 @@ export default function Dashboard() {
   const [remindersOn, setRemindersOn] = useState(remindersEnabled())
   const [installmentOpen, setInstallmentOpen] = useState(false)
   const [noticeOpen, setNoticeOpen] = useState(false)
+  useEffect(() => {
+    document.title = `${VIEW_TITLE[view]} · Planilha de Gastos`
+  }, [view])
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
   const [confirmState, setConfirmState] = useState<{
@@ -737,7 +741,7 @@ export default function Dashboard() {
 
   // mudar de tela volta ao topo (a página é longa e cada tela tem seu próprio assunto)
   function changeView(v: View) {
-    setView(v)
+    goView(v)
     window.scrollTo({ top: 0 })
   }
   const viewKey = year * 12 + (month - 1)
@@ -813,7 +817,7 @@ export default function Dashboard() {
             onClick={(e) => {
               // "Contas a pagar" só existe na aba Ano: vai pra ela e rola até o painel
               e.preventDefault()
-              setView('year')
+              goView('year')
               window.setTimeout(
                 () => document.getElementById('contas-a-pagar')?.scrollIntoView({ block: 'start' }),
                 150,
@@ -1279,7 +1283,7 @@ export default function Dashboard() {
             cards={cards.cards}
             onOpenMonth={(m) => {
               setMonth(m)
-              setView('month')
+              goView('month')
               window.scrollTo({ top: 0 })
             }}
           />
@@ -1323,7 +1327,7 @@ export default function Dashboard() {
                 lowBalanceAlert={data.lowBalanceAlert}
                 onOpen={() => {
                   setMonth(s.month)
-                  setView('month')
+                  goView('month')
                   window.scrollTo({ top: 0 })
                 }}
               />
@@ -1500,7 +1504,7 @@ export default function Dashboard() {
             // leva você pro mês da compra mais recente do arquivo
             setYear(y)
             setMonth(m)
-            setView('month')
+            goView('month')
             window.scrollTo({ top: 0 })
             showToast(`${n} lançamentos importados (abrindo ${m.toString().padStart(2, '0')}/${y}).`)
           }}
