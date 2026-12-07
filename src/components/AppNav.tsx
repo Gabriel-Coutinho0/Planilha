@@ -6,6 +6,8 @@ export type View = 'month' | 'people' | 'cards' | 'accounts' | 'year' | 'search'
 interface Item {
   view: View
   label: string
+  /** Nome curto para a barra de baixo do celular (cabe pouco texto). */
+  short?: string
   hint: string
   icon: ReactNode
 }
@@ -97,7 +99,7 @@ const ICON = {
 /** Telas do app, na ordem em que aparecem. As três primeiras do celular ficam na barra de baixo. */
 const ITEMS: Item[] = [
   { view: 'month', label: 'Mês', hint: 'Lançamentos, gastos fixos e saldo do mês', icon: ICON.month },
-  { view: 'people', label: 'Pessoas', hint: 'Quem me deve e quem eu devo', icon: ICON.people },
+  { view: 'people', label: 'Devo e me devem', short: 'Dívidas', hint: 'Quem me deve e quem eu devo', icon: ICON.people },
   { view: 'cards', label: 'Cartões', hint: 'Faturas, limites e parcelamentos', icon: ICON.cards },
   { view: 'accounts', label: 'Contas', hint: 'Contas, caixinhas e investimentos', icon: ICON.accounts },
   { view: 'year', label: 'Ano', hint: 'Resumo e gráficos do ano', icon: ICON.year },
@@ -118,7 +120,7 @@ export interface NavActions {
 interface Props {
   view: View
   onChange: (v: View) => void
-  /** Pontinho/contador ao lado do item (ex.: pendências em Pessoas). */
+  /** Pontinho/contador ao lado do item (ex.: pendências em Dívidas). */
   badges?: Partial<Record<View, number>>
   actions: NavActions
 }
@@ -233,7 +235,7 @@ export function BottomNav({ view, onChange, badges, actions }: Props) {
                   {it.icon}
                   {n ? <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-amber-400" /> : null}
                 </span>
-                <span className="truncate">{it.label}</span>
+                <span className="truncate">{it.short ?? it.label}</span>
               </button>
             )
           })}
