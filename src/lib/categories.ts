@@ -7,6 +7,8 @@ export interface Category {
   /** Chave do ícone em `categoryIcons` (ex.: "shopping-cart"). */
   icon: string
   position: number
+  /** Categoria-mãe, quando esta é uma subcategoria (só um nível). */
+  parent_id?: string | null
 }
 
 /** Categorias que todo mundo começa tendo (o usuário pode renomear, trocar ícone/cor ou apagar). */
@@ -49,16 +51,31 @@ function readOrder(): CategoryOrder {
 }
 
 /** Ordem alfabética em português, com "Outro" no fim. */
+const alphaCmp = (a: Category, b: Category) => {
+  if (a.name === 'Outro') return 1
+  if (b.name === 'Outro') return -1
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
+}
+const positionCmp = (a: Category, b: Category) => a.position - b.position
+
+/** Lista plana em ordem de árvore: cada categoria seguida das suas subcategorias (cada nível pela ordem escolhida). */
+function flatten(list: Category[], cmp: (a: Category, b: Category) => number): Category[] {
+  const ids = new Set(list.map((c) => c.id))
+  const top = list.filter((c) => !c.parent_id || !ids.has(c.parent_id)).sort(cmp)
+  const kids = new Map<string, Category[]>()
+  for (const c of list) {
+    if (c.parent_id && ids.has(c.parent_id)) kids.set(c.parent_id, [...(kids.get(c.parent_id) ?? []), c])
+  }
+  return top.flatMap((c) => [c, ...(kids.get(c.id) ?? []).sort(cmp)])
+}
+
+/** Ordem alfabética em português, com "Outro" no fim; subcategorias logo depois da categoria-mãe. */
 export function sortAlpha(list: Category[]): Category[] {
-  return [...list].sort((a, b) => {
-    if (a.name === 'Outro') return 1
-    if (b.name === 'Outro') return -1
-    return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
-  })
+  return flatten(list, alphaCmp)
 }
 
 function sortBy(list: Category[], order: CategoryOrder): Category[] {
-  return order === 'alpha' ? sortAlpha(list) : [...list].sort((a, b) => a.position - b.position)
+  return flatten(list, order === 'alpha' ? alphaCmp : positionCmp)
 }
 
 // Store simples (fora do React) pra qualquer componente ler as categorias atuais sem receber props.
@@ -97,8 +114,19 @@ export function useCategories() {
   const s = useSyncExternalStore(subscribe, () => state)
   return useMemo(() => {
     const byName = new Map(s.list.map((c) => [c.name, c]))
+    const byId = new Map(s.list.map((c) => [c.id, c]))
+    const parentOf = (name: string | null | undefined) => {
+      const pid = name ? byName.get(name)?.parent_id : null
+      return pid ? (byId.get(pid)?.name ?? null) : null
+    }
     return {
       list: s.list,
+      parentOf,
+      /** "Alimentação › Bebidas" para subcategorias; o próprio nome nas demais. */
+      labelOf: (name: string) => {
+        const p = parentOf(name)
+        return p ? `${p} › ${name}` : name
+      },
       order: s.order,
       names: s.list.map((c) => c.name),
       version: s.version,

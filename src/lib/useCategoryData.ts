@@ -14,6 +14,8 @@ export interface CategoryInput {
   name: string
   color: string
   icon: string
+  /** Categoria-mãe (null = categoria principal). */
+  parent_id?: string | null
 }
 
 /** Tabelas que guardam a categoria como texto (renomear/apagar precisa atualizar todas). */
@@ -107,13 +109,17 @@ export function useCategoryData(userId: string, onChanged: () => void) {
     async add(input: CategoryInput) {
       const name = assertName(input.name)
       const position = list.reduce((m, c) => Math.max(m, c.position), -1) + 1
+      const parent_id = input.parent_id ?? null
+      if (parent_id && list.find((c) => c.id === parent_id)?.parent_id) {
+        throw new Error('Subcategoria não pode ter subcategorias.')
+      }
       if (DEMO) {
-        await persist([...list, { id: demoId(), name, color: input.color, icon: input.icon, position }], false)
+        await persist([...list, { id: demoId(), name, color: input.color, icon: input.icon, position, parent_id }], false)
         return
       }
       const { data, error } = await supabase
         .from('categories')
-        .insert({ user_id: userId, name, color: input.color, icon: input.icon, position })
+        .insert({ user_id: userId, name, color: input.color, icon: input.icon, position, ...(parent_id ? { parent_id } : {}) })
         .select('*')
         .single()
       if (error) throw error
@@ -125,10 +131,21 @@ export function useCategoryData(userId: string, onChanged: () => void) {
       const name = patch.name !== undefined ? assertName(patch.name, id) : cur.name
       const renamed = name !== cur.name
       const next = { ...cur, ...patch, name }
+      if (patch.parent_id !== undefined && patch.parent_id) {
+        if (patch.parent_id === id) throw new Error('Uma categoria não pode ser subcategoria dela mesma.')
+        if (list.some((c) => c.parent_id === id)) throw new Error('Esta categoria tem subcategorias, então não pode virar uma.')
+        if (list.find((c) => c.id === patch.parent_id)?.parent_id) throw new Error('Só um nível de subcategoria.')
+      }
       if (!DEMO) {
         const { error } = await supabase
           .from('categories')
-          .update({ name, color: next.color, icon: next.icon })
+          .update({
+            name,
+            color: next.color,
+            icon: next.icon,
+            // só manda o pai quando mudou (sem a coluna nova no banco, o resto continua funcionando)
+            ...(patch.parent_id !== undefined ? { parent_id: next.parent_id ?? null } : {}),
+          })
           .eq('id', id)
         if (error) throw error
       }
@@ -145,7 +162,8 @@ export function useCategoryData(userId: string, onChanged: () => void) {
         const { error } = await supabase.from('categories').delete().eq('id', id)
         if (error) throw error
       }
-      await persist(list.filter((c) => c.id !== id), true)
+      // subcategorias da apagada viram categorias principais (no banco, a chave estrangeira solta elas)
+      await persist(list.filter((c) => c.id !== id).map((c) => (c.parent_id === id ? { ...c, parent_id: null } : c)), true)
       onChanged()
     },
     /** Grava a ordem personalizada: a lista na ordem desejada vira position 0, 1, 2… */

@@ -326,6 +326,9 @@ create table if not exists public.debt_settlements (
 );
 create index if not exists debt_settlements_user_idx on public.debt_settlements(user_id);
 
+-- Subcategorias: uma categoria pode ter uma categoria-mae (um nivel so). Apagar a mae solta as filhas.
+alter table public.categories add column if not exists parent_id uuid references public.categories(id) on delete set null;
+
 -- Itens de um lancamento (ex.: compra do mercado de R$ 100 -> carne 50, cebola 10...)
 create table if not exists public.transaction_items (
   id             uuid primary key default gen_random_uuid(),
