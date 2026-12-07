@@ -788,19 +788,33 @@ export default function MonthDetail({
           </p>
         )}
         {appliedRule && (
-          <p className="text-[11px] text-sky-300/80">
-            🪄 Regra "{appliedRule.keyword}" aplicada ao que ainda estava vazio.
-          </p>
+          <div className="flex items-center gap-2 rounded-lg border border-sky-500/20 bg-sky-500/5 px-3 py-1.5 text-[11px] text-sky-200">
+            <span aria-hidden="true">🪄</span>
+            <span>
+              Regra <strong>"{appliedRule.keyword}"</strong> aplicada ao que estava vazio.
+            </span>
+          </div>
         )}
         {!appliedRule && category && keyword.length >= 3 && (
-          <button
-            type="button"
-            className="block w-full text-left text-[11px] text-sky-300/80 underline hover:text-sky-200"
-            onClick={() => void createRule()}
-          >
-            🪄 Sempre que a descrição tiver "{keyword}", usar {category}
-            {method ? ` · ${METHOD_LABEL[method]}` : ''}
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-xs font-semibold text-sky-200">🪄 Criar regra automática?</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-300">
+                <span>
+                  Quando a descrição tiver <strong className="text-slate-100">"{keyword}"</strong>, preencher
+                </span>
+                <CategoryTag category={category} />
+                {method && <MethodBadge method={method} />}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-ghost shrink-0 border-sky-500/50 px-3 py-1 text-xs text-sky-200 hover:bg-sky-500/10"
+              onClick={() => void createRule()}
+            >
+              Criar regra
+            </button>
+          </div>
         )}
         {duplicate && (
           <p className="rounded-lg bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
