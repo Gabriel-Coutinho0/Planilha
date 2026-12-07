@@ -794,7 +794,17 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen">
-      <Header year={year} onYearChange={setYear} loading={data.loading} />
+      <Header
+        year={year}
+        onYearChange={setYear}
+        loading={data.loading}
+        onHome={() => {
+          // início = Mês de hoje
+          setYear(thisYear)
+          setMonth(thisMonth)
+          changeView('month')
+        }}
+      />
 
       <div className="mx-auto flex max-w-7xl gap-6 px-4 lg:px-6">
       <Sidebar view={view} onChange={changeView} badges={navBadges} actions={navActions} />

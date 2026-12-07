@@ -5,9 +5,11 @@ interface Props {
   year: number
   onYearChange: (year: number) => void
   loading?: boolean
+  /** Clicar no logo/nome leva para a tela inicial (o Mês de hoje). */
+  onHome: () => void
 }
 
-export default function Header({ year, onYearChange, loading }: Props) {
+export default function Header({ year, onYearChange, loading, onHome }: Props) {
   const { user, signOut } = useAuth()
   const now = new Date().getFullYear()
   const years = Array.from({ length: 7 }, (_, i) => now - 3 + i)
@@ -15,7 +17,18 @@ export default function Header({ year, onYearChange, loading }: Props) {
   return (
     <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <a
+          href="/"
+          onClick={(e) => {
+            // clique normal: troca de tela sem recarregar; Ctrl/botão do meio ainda abre em outra aba
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return
+            e.preventDefault()
+            onHome()
+          }}
+          className="flex min-w-0 items-center gap-2.5 rounded-xl outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+          title="Ir para o início"
+          aria-label="Planilha de Gastos: ir para o início"
+        >
           <div className="hidden h-9 w-9 shrink-0 items-end gap-[3px] rounded-xl bg-slate-800 p-2 min-[400px]:flex">
             <span className="w-1 flex-1 rounded-sm bg-emerald-400" style={{ height: '45%' }} />
             <span className="w-1 flex-1 rounded-sm bg-emerald-400" style={{ height: '75%' }} />
@@ -34,7 +47,7 @@ export default function Header({ year, onYearChange, loading }: Props) {
               {DEMO ? 'dados fictícios, nada é salvo' : user?.email}
             </p>
           </div>
-        </div>
+        </a>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {loading && (
