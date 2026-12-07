@@ -329,6 +329,18 @@ create index if not exists debt_settlements_user_idx on public.debt_settlements(
 -- Subcategorias: uma categoria pode ter uma categoria-mae (um nivel so). Apagar a mae solta as filhas.
 alter table public.categories add column if not exists parent_id uuid references public.categories(id) on delete set null;
 
+-- Atalhos de transferencia (ex.: guardar R$ 500 do Santander para o Turbo)
+create table if not exists public.transfer_presets (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null references auth.users(id) on delete cascade,
+  name            text not null,
+  from_account_id uuid not null references public.savings_accounts(id) on delete cascade,
+  to_account_id   uuid not null references public.savings_accounts(id) on delete cascade,
+  amount          numeric(12,2) not null default 0,
+  created_at      timestamptz not null default now()
+);
+create index if not exists transfer_presets_user_idx on public.transfer_presets(user_id);
+
 -- Itens de um lancamento (ex.: compra do mercado de R$ 100 -> carne 50, cebola 10...)
 create table if not exists public.transaction_items (
   id             uuid primary key default gen_random_uuid(),
@@ -411,12 +423,13 @@ alter table public.fixed_share_status    enable row level security;
 alter table public.fixed_amount_changes  enable row level security;
 alter table public.debts                 enable row level security;
 alter table public.transaction_items     enable row level security;
+alter table public.transfer_presets      enable row level security;
 alter table public.debt_settlements      enable row level security;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['user_settings','fixed_expenses','fixed_expense_status','monthly_salary','transactions','savings_accounts','savings_movements','notices','cards','category_budgets','recurring_expenses','category_rules','extra_incomes','income_templates','transaction_shares','categories','fixed_shares','fixed_share_status','fixed_amount_changes','debts','debt_settlements','transaction_items']
+  foreach t in array array['user_settings','fixed_expenses','fixed_expense_status','monthly_salary','transactions','savings_accounts','savings_movements','notices','cards','category_budgets','recurring_expenses','category_rules','extra_incomes','income_templates','transaction_shares','categories','fixed_shares','fixed_share_status','fixed_amount_changes','debts','debt_settlements','transaction_items','transfer_presets']
   loop
     execute format('drop policy if exists "own_select" on public.%I', t);
     execute format('drop policy if exists "own_insert" on public.%I', t);

@@ -19,6 +19,7 @@ import type {
   FixedChange,
   Debt,
   TxItem,
+  TransferPreset,
   DebtSettlement,
 } from '../types'
 
@@ -54,6 +55,7 @@ export const demoStore = {
   fixedChanges: [] as FixedChange[],
   debts: [] as Debt[],
   items: [] as TxItem[],
+  transferPresets: [] as TransferPreset[],
   settlements: [] as DebtSettlement[],
   categories: defaultCategoryList() as Category[],
   budgets: [

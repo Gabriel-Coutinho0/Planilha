@@ -40,6 +40,8 @@ import { BottomNav, Sidebar, type View } from './AppNav'
 import SettleModal from './SettleModal'
 import { useDebts } from '../lib/useDebts'
 import { useItems } from '../lib/useItems'
+import { deletePreset, loadPresets, mostUsedPair, savePreset, suggestTransfer } from '../lib/transfers'
+import type { TransferPreset } from '../types'
 import { saveItems } from '../lib/items'
 import { addDebt, applySettlement, planSettlement, removeDebt, setDebtPaid, settleOffers, undoSettlement } from '../lib/debts'
 import InstallmentModal from './InstallmentModal'
@@ -258,6 +260,49 @@ export default function Dashboard() {
     })
     return f.expected - f.balance
   }, [thisYear, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts])
+
+  // atalhos de transferência e sugestão do quanto guardar
+  const [transferPresets, setTransferPresets] = useState<TransferPreset[]>([])
+  const reloadPresets = useCallback(async () => setTransferPresets(await loadPresets(DEMO ? 'demo' : user!.id)), [user])
+  useEffect(() => {
+    void reloadPresets()
+  }, [reloadPresets])
+  const monthEndContas = useMemo(
+    () =>
+      computeCashflow({
+        year: thisYear,
+        month: thisMonth,
+        now: new Date(),
+        accounts: savings.accounts,
+        movements: savings.movements,
+        unpaidTx: cashSources.unpaidTx,
+        incomeRows: cashSources.incomeRows,
+        templates: data.incomeTemplates,
+        fixedExpenses: data.fixedExpenses,
+        paidFixedNow: cashSources.paidFixedNow,
+        unpaidDebts: debts.debts.filter((d) => !d.paid),
+      }).expected,
+    [thisYear, thisMonth, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts],
+  )
+  // média do gasto variável dos últimos (até 3) meses já fechados do ano
+  const avgVariable = useMemo(() => {
+    const past = data.summaries.filter((s) => year === thisYear && s.month < thisMonth && s.variableTotal > 0).slice(-3)
+    return past.length ? past.reduce((t, s) => t + s.variableTotal, 0) / past.length : 0
+  }, [data.summaries, year, thisYear, thisMonth])
+  const transferPair = useMemo(() => mostUsedPair(savings.movements), [savings.movements])
+  const suggestFor = useCallback(
+    (fromId: string, toId: string) =>
+      suggestTransfer({
+        from: savings.accounts.find((a) => a.id === fromId),
+        to: savings.accounts.find((a) => a.id === toId),
+        fromBalance: savings.balanceOf(fromId),
+        toBalance: savings.balanceOf(toId),
+        monthEndForecast: monthEndContas,
+        reserve: data.lowBalanceAlert,
+        avgDailySpend: avgVariable,
+      }),
+    [savings.accounts, savings.balanceOf, monthEndContas, data.lowBalanceAlert, avgVariable],
+  )
 
   const cashflow = useMemo(
     () =>
@@ -1429,6 +1474,18 @@ export default function Dashboard() {
           balanceOf={savings.balanceOf}
           onClose={() => setTransferOpen(false)}
           onTransfer={savings.transfer}
+          presets={transferPresets}
+          onSavePreset={async (p) => {
+            await savePreset(DEMO ? 'demo' : user!.id, p)
+            await reloadPresets()
+            showToast('Atalho de transferência salvo.')
+          }}
+          onDeletePreset={async (id) => {
+            await deletePreset(id)
+            await reloadPresets()
+          }}
+          defaultPair={transferPair}
+          suggest={suggestFor}
         />
       )}
 
