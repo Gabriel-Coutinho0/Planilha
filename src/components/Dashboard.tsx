@@ -241,6 +241,24 @@ export default function Dashboard() {
       ),
     [caixinhas, savings.movements, savings.cdiRate],
   )
+  // o que ainda falta receber e pagar até dezembro do ano atual (sempre com as caixinhas: é o patrimônio todo)
+  const yearEndDelta = useMemo(() => {
+    const f = computeCashflow({
+      year: thisYear,
+      month: 12,
+      now: new Date(),
+      accounts: savings.accounts,
+      movements: savings.movements,
+      unpaidTx: cashSources.unpaidTx,
+      incomeRows: cashSources.incomeRows,
+      templates: data.incomeTemplates,
+      fixedExpenses: data.fixedExpenses,
+      paidFixedNow: cashSources.paidFixedNow,
+      unpaidDebts: debts.debts.filter((d) => !d.paid),
+    })
+    return f.expected - f.balance
+  }, [thisYear, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts])
+
   const cashflow = useMemo(
     () =>
       computeCashflow({
@@ -575,11 +593,11 @@ export default function Dashboard() {
 
   const patrimonyEl = (
         <PatrimonyCard
-          year={year}
           contas={savings.patrimonyTotals.contas}
           caixinhas={savings.patrimonyTotals.caixinhas}
           investimentos={savings.patrimonyTotals.investimentos}
-          remaining={data.annual.remaining}
+          forecastDelta={yearEndDelta}
+          endLabel={`dez/${thisYear}`}
         />
   )
   // gráficos do mês (ficam no Resumo, seguem o mês em tela) e do ano (aba Ano)
