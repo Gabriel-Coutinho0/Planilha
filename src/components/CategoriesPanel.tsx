@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { setCategoryOrder, sortAlpha, useCategories } from '../lib/categories'
+import { setCategoryOrder, sortAlpha, useCategories, type Category } from '../lib/categories'
 import { CATEGORY_ICON_KEYS } from '../lib/categoryIcons'
 import type { CategoryData } from '../lib/useCategoryData'
 import CategoryGlyph from './CategoryGlyph'
@@ -16,6 +16,8 @@ interface Draft {
   name: string
   color: string
   icon: string
+  /** Categoria-mãe (null = categoria principal). */
+  parentId: string | null
 }
 
 const CUSTOM_KEY = 'cat-order-custom-started'
@@ -40,14 +42,15 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [deleting, setDeleting] = useState<{ id: string; name: string; used: number; moveTo: string } | null>(null)
+  const [deleting, setDeleting] = useState<{ id: string; name: string; used: number; kids: number; moveTo: string } | null>(null)
 
   async function save() {
     if (!draft) return
     setBusy(true)
     setError(null)
     try {
-      const { id, ...input } = draft
+      const { id, parentId, ...rest } = draft
+      const input = { ...rest, parent_id: parentId }
       if (id) await api.update(id, input)
       else await api.add(input)
       setDraft(null)
@@ -74,14 +77,16 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
     }
   }
 
-  async function move(index: number, delta: -1 | 1) {
+  /** Troca de lugar com a vizinha do mesmo nível (categoria com categoria, subcategoria com subcategoria). */
+  async function move(siblings: Category[], index: number, delta: -1 | 1) {
     const target = index + delta
-    if (target < 0 || target >= list.length) return
-    const next = [...list]
-    ;[next[index], next[target]] = [next[target], next[index]]
+    if (target < 0 || target >= siblings.length) return
+    const a = siblings[index]
+    const b = siblings[target]
+    const swapped = list.map((c) => (c.id === a.id ? { ...c, position: b.position } : c.id === b.id ? { ...c, position: a.position } : c))
     setError(null)
     try {
-      await api.reorder(next)
+      await api.reorder([...swapped].sort((x, y) => x.position - y.position))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não consegui mover.')
     }
@@ -89,7 +94,7 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
 
   async function askDelete(id: string, name: string) {
     const used = await api.usageOf(name)
-    setDeleting({ id, name, used, moveTo: '' })
+    setDeleting({ id, name, used, kids: list.filter((c) => c.parent_id === id).length, moveTo: '' })
   }
 
   async function confirmDelete() {
@@ -103,6 +108,76 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  const tops = list.filter((c) => !c.parent_id)
+  const kidsOf = (id: string) => list.filter((c) => c.parent_id === id)
+
+  function renderRow(c: Category, siblings: Category[], i: number) {
+    const sub = !!c.parent_id
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-slate-800 px-2.5 py-1.5 text-sm">
+        <span
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+          style={{ background: `${c.color}26` }}
+        >
+          <CategoryGlyph icon={c.icon} color={c.color} className="h-4 w-4" />
+        </span>
+        <span className="min-w-[6rem] flex-1 truncate text-slate-200">{c.name}</span>
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        {order === 'custom' && (
+          <span className="flex shrink-0 gap-0.5">
+            <button
+              className="btn-ghost px-1.5 py-0.5 text-xs disabled:opacity-30"
+              onClick={() => void move(siblings, i, -1)}
+              disabled={i === 0}
+              title="Subir"
+              aria-label={`Subir ${c.name}`}
+            >
+              ↑
+            </button>
+            <button
+              className="btn-ghost px-1.5 py-0.5 text-xs disabled:opacity-30"
+              onClick={() => void move(siblings, i, 1)}
+              disabled={i === siblings.length - 1}
+              title="Descer"
+              aria-label={`Descer ${c.name}`}
+            >
+              ↓
+            </button>
+          </span>
+        )}
+        {!sub && (
+          <button
+            className="btn-ghost shrink-0 px-2 py-0.5 text-xs"
+            onClick={() => {
+              setError(null)
+              setDraft({ id: null, name: '', color: c.color, icon: c.icon, parentId: c.id })
+            }}
+            title={`Criar uma subcategoria dentro de ${c.name}`}
+          >
+            + sub
+          </button>
+        )}
+        <button
+          className="btn-ghost px-2 py-0.5 text-xs"
+          onClick={() => {
+            setError(null)
+            setDraft({ id: c.id, name: c.name, color: c.color, icon: c.icon, parentId: c.parent_id ?? null })
+          }}
+        >
+          editar
+        </button>
+        <button
+          className="btn-danger px-2 py-0.5 text-xs"
+          onClick={() => void askDelete(c.id, c.name)}
+          title="Apagar categoria"
+        >
+          ✕
+        </button>
+        </span>
+      </div>
+    )
   }
 
   return (
@@ -144,64 +219,22 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
           className="btn-ghost px-3 py-1 text-xs"
           onClick={() => {
             setError(null)
-            setDraft({ id: null, name: '', color: PALETTE[0], icon: 'tag' })
+            setDraft({ id: null, name: '', color: PALETTE[0], icon: 'tag', parentId: null })
           }}
         >
           + Nova
         </button>
       </div>
 
-      <ul className={`grid grid-cols-1 gap-1.5 ${order === 'alpha' ? 'sm:grid-cols-2' : ''}`}>
-        {list.map((c, i) => (
-          <li
-            key={c.id}
-            className="flex items-center gap-2 rounded-lg border border-slate-800 px-2.5 py-1.5 text-sm"
-          >
-            <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-              style={{ background: `${c.color}26` }}
-            >
-              <CategoryGlyph icon={c.icon} color={c.color} className="h-4 w-4" />
-            </span>
-            <span className="min-w-0 flex-1 truncate text-slate-200">{c.name}</span>
-            {order === 'custom' && (
-              <span className="flex shrink-0 gap-0.5">
-                <button
-                  className="btn-ghost px-1.5 py-0.5 text-xs disabled:opacity-30"
-                  onClick={() => void move(i, -1)}
-                  disabled={i === 0}
-                  title="Subir"
-                  aria-label={`Subir ${c.name}`}
-                >
-                  ↑
-                </button>
-                <button
-                  className="btn-ghost px-1.5 py-0.5 text-xs disabled:opacity-30"
-                  onClick={() => void move(i, 1)}
-                  disabled={i === list.length - 1}
-                  title="Descer"
-                  aria-label={`Descer ${c.name}`}
-                >
-                  ↓
-                </button>
-              </span>
-            )}
-            <button
-              className="btn-ghost px-2 py-0.5 text-xs"
-              onClick={() => {
-                setError(null)
-                setDraft({ id: c.id, name: c.name, color: c.color, icon: c.icon })
-              }}
-            >
-              editar
-            </button>
-            <button
-              className="btn-danger px-2 py-0.5 text-xs"
-              onClick={() => void askDelete(c.id, c.name)}
-              title="Apagar categoria"
-            >
-              ✕
-            </button>
+      <ul className={`grid grid-cols-1 items-start gap-2 ${order === 'alpha' ? 'sm:grid-cols-2' : ''}`}>
+        {tops.map((c, i) => (
+          <li key={c.id} className="space-y-1">
+            {renderRow(c, tops, i)}
+            {kidsOf(c.id).map((k, ki, kids) => (
+              <div key={k.id} className="ml-5 border-l-2 border-slate-800 pl-2">
+                {renderRow(k, kids, ki)}
+              </div>
+            ))}
           </li>
         ))}
       </ul>
@@ -223,6 +256,30 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </div>
+
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-slate-400">Categoria-mãe</span>
+            <select
+              className="input"
+              value={draft.parentId ?? ''}
+              disabled={!!draft.id && kidsOf(draft.id).length > 0}
+              onChange={(e) => setDraft({ ...draft, parentId: e.target.value || null })}
+            >
+              <option value="">Nenhuma (categoria principal)</option>
+              {tops
+                .filter((c) => c.id !== draft.id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Subcategoria de {c.name}
+                  </option>
+                ))}
+            </select>
+            {draft.id && kidsOf(draft.id).length > 0 && (
+              <span className="mt-1 block text-[11px] text-slate-500">
+                Esta categoria tem subcategorias, então continua como principal.
+              </span>
+            )}
+          </label>
 
           <div>
             <p className="mb-1 text-[11px] text-slate-400">Ícone</p>
@@ -297,6 +354,12 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
                 ? `${deleting.used} ${deleting.used === 1 ? 'item usa' : 'itens usam'} esta categoria (lançamentos, fixos, recorrentes ou regras).`
                 : 'Nada usa esta categoria.'}
             </p>
+            {deleting.kids > 0 && (
+              <p className="mt-2 text-sm text-slate-300">
+                {deleting.kids === 1 ? 'A subcategoria dela vira' : `As ${deleting.kids} subcategorias dela viram`} categoria
+                principal.
+              </p>
+            )}
             {deleting.used > 0 && (
               <>
                 <label className="mb-1 mt-3 block text-xs text-slate-400">O que fazer com eles?</label>
@@ -310,7 +373,7 @@ export default function CategoriesPanel({ api }: { api: CategoryData }) {
                     .filter((c) => c.id !== deleting.id)
                     .map((c) => (
                       <option key={c.id} value={c.name}>
-                        Mover para {c.name}
+                        Mover para {c.parent_id ? `${list.find((p) => p.id === c.parent_id)?.name ?? ''} › ` : ''}{c.name}
                       </option>
                     ))}
                 </select>

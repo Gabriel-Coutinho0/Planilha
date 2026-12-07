@@ -56,7 +56,10 @@ function readView(): View {
 
 /** Gastos do período quebrados por categoria, forma de pagamento ou banco, em barras ou rosca. */
 export default function BreakdownChart({ year, transactions, fixedExpenses, cards, month, kind }: Props) {
-  const { colorOf } = useCategories()
+  const { colorOf, labelOf, parentOf, list: catList } = useCategories()
+  const hasSubs = catList.some((c) => c.parent_id)
+  // com subcategorias: juntar tudo na categoria principal ou mostrar cada uma separada
+  const [rollUp, setRollUp] = useState(false)
   const [period, setPeriod] = useState<Period>(month ?? 'year')
   useEffect(() => setPeriod(month ?? 'year'), [month])
   const [dim, setDim] = useState<Dimension>(kind === 'category' ? 'category' : 'method')
@@ -82,7 +85,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
   const cardName = (id: string | null) => (id ? (cards.find((c) => c.id === id)?.name ?? NO_CARD) : NO_CARD)
   const txKey = (t: Transaction) =>
     dim === 'category'
-      ? t.category || NO_CATEGORY
+      ? (rollUp && t.category ? (parentOf(t.category) ?? t.category) : t.category) || NO_CATEGORY
       : dim === 'method'
         ? methodName(t.method)
         : dim === 'card'
@@ -90,7 +93,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
           : t.bank || NO_BANK
   const fixedKey = (f: FixedExpense) =>
     dim === 'category'
-      ? f.category || FIXED_NO_CATEGORY
+      ? (rollUp && f.category ? (parentOf(f.category) ?? f.category) : f.category) || FIXED_NO_CATEGORY
       : dim === 'method'
         ? methodName(f.method)
         : dim === 'card'
@@ -108,7 +111,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
     }
     return [...map.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periodTx, activeFixed, includeFixed, period, year, dim, cards])
+  }, [periodTx, activeFixed, includeFixed, period, year, dim, cards, rollUp])
 
   // bancos: cor pela ordem alfabética (sem duas cores iguais até 10 bancos)
   const bankColors = useMemo(() => {
@@ -158,8 +161,9 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
       }))
     return [...fixedRows, ...txRows]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, periodTx, activeFixed, includeFixed, period, year, dim, cards])
+  }, [active, periodTx, activeFixed, includeFixed, period, year, dim, cards, rollUp])
 
+  const show = (name: string) => (dim === 'category' ? labelOf(name) : name)
   const toggle = (name: string) => setSelected((cur) => (cur === name ? null : name))
   const pct = (v: number) => (total > 0 ? Math.round((v / total) * 100) : 0)
   const title =
@@ -224,6 +228,20 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
           view,
           (v) => setView(v as View),
         )}
+        {dim === 'category' && hasSubs && (
+          <label className="flex items-center gap-1.5 text-xs text-slate-300" title="Soma as subcategorias na categoria principal">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 accent-emerald-500"
+              checked={rollUp}
+              onChange={(e) => {
+                setRollUp(e.target.checked)
+                setSelected(null)
+              }}
+            />
+            juntar subcategorias
+          </label>
+        )}
         <label className="flex items-center gap-1.5 text-xs text-slate-300">
           <input
             type="checkbox"
@@ -238,7 +256,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
             className="ml-auto flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-700"
             onClick={() => setSelected(null)}
           >
-            {active} ✕
+            {show(active)} ✕
           </button>
         )}
       </div>
@@ -258,7 +276,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
                 <span className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5">
                     {marker(d.name)}
-                    <span className="truncate text-slate-200">{d.name}</span>
+                    <span className="truncate text-slate-200">{show(d.name)}</span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-slate-300">
                     {pct(d.value)}% · {formatBRL(d.value)}
@@ -314,7 +332,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     {marker(d.name)}
-                    <span className="truncate text-slate-200">{d.name}</span>
+                    <span className="truncate text-slate-200">{show(d.name)}</span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-slate-300">
                     {pct(d.value)}% · {formatBRL(d.value)}
@@ -330,7 +348,7 @@ export default function BreakdownChart({ year, transactions, fixedExpenses, card
         <div className="mt-4 border-t border-slate-800 pt-3">
           <p className="mb-2 text-xs font-semibold text-slate-400">
             {detailRows.length} {detailRows.length === 1 ? 'lançamento' : 'lançamentos'} em{' '}
-            <span className="text-slate-200">{active}</span>
+            <span className="text-slate-200">{show(active ?? '')}</span>
           </p>
           {detailRows.length === 0 ? (
             <p className="text-xs text-slate-500">Nada por aqui.</p>

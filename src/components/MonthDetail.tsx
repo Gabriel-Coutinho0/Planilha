@@ -33,6 +33,7 @@ import BankOrCardField from './BankOrCardField'
 import CopyMonthModal from './CopyMonthModal'
 import { monthForecast } from '../lib/forecast'
 import CategoryOptions from './CategoryOptions'
+import { useCategories } from '../lib/categories'
 import ItemsEditor, { emptyItem, rowsToItems, type ItemRow } from './ItemsEditor'
 import TransactionDetail from './TransactionDetail'
 import type { ItemInput } from '../lib/items'
@@ -256,6 +257,7 @@ export default function MonthDetail({
   onSaveItems,
   onDeleteTransaction,
 }: Props) {
+  const { labelOf } = useCategories()
   const { month } = summary
   const rows = useMemo(
     () => transactions.filter((t) => t.month === month),
@@ -1203,7 +1205,7 @@ export default function MonthDetail({
                   >
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs font-semibold text-slate-400">
                       <span className="text-[10px]">{isOpen ? '▾' : '▸'}</span>
-                      <span>{g.name}</span>
+                      <span>{groupBy === 'category' ? labelOf(g.name) : g.name}</span>
                       <span className="font-normal text-slate-500">
                         · {g.txs.length} {g.txs.length === 1 ? 'lançamento' : 'lançamentos'}
                       </span>

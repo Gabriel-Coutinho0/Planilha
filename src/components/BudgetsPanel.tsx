@@ -25,7 +25,8 @@ export default function BudgetsPanel({
   onSetBudget,
 }: Props) {
   const [editing, setEditing] = useState(false)
-  const { names } = useCategories()
+  const { list, labelOf } = useCategories()
+  const names = list.map((c) => c.name)
 
   const spent = useMemo(() => {
     const map = new Map<string, number>()
@@ -41,16 +42,26 @@ export default function BudgetsPanel({
     return map
   }, [transactions, fixedExpenses, year, month])
 
+  // o orçamento de uma categoria principal conta também o que foi gasto nas subcategorias dela
+  const rolled = useMemo(() => {
+    const map = new Map(spent)
+    for (const c of list) {
+      const parent = c.parent_id ? list.find((p) => p.id === c.parent_id)?.name : null
+      if (parent) map.set(parent, (map.get(parent) ?? 0) + (spent.get(c.name) ?? 0))
+    }
+    return map
+  }, [spent, list])
+
   const rows = useMemo(
     () =>
       budgets
         .map((b) => {
-          const s = spent.get(b.category) ?? 0
+          const s = rolled.get(b.category) ?? 0
           return { category: b.category, budget: Number(b.amount), spent: s, pct: s / Number(b.amount) }
         })
         .filter((r) => r.budget > 0)
         .sort((a, b) => b.pct - a.pct),
-    [budgets, spent],
+    [budgets, rolled],
   )
 
   const budgetOf = (c: string) => Number(budgets.find((b) => b.category === c)?.amount ?? 0)
@@ -71,7 +82,7 @@ export default function BudgetsPanel({
             <div key={c} className="flex items-center justify-between gap-3 text-sm">
               <span className="flex items-center gap-2 text-slate-300">
                 <CategoryGlyph category={c} className="h-3.5 w-3.5" />
-                {c}
+                {labelOf(c)}
               </span>
               <MoneyInput
                 value={budgetOf(c)}
@@ -94,7 +105,7 @@ export default function BudgetsPanel({
             return (
               <li key={r.category}>
                 <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
-                  <span className="font-medium text-slate-300">{r.category}</span>
+                  <span className="font-medium text-slate-300">{labelOf(r.category)}</span>
                   <span className={`tabular-nums ${over ? 'font-semibold text-rose-300' : 'text-slate-400'}`}>
                     {formatBRL(r.spent)} de {formatBRL(r.budget)}
                     {over && ` · estourou ${formatBRL(r.spent - r.budget)}`}
