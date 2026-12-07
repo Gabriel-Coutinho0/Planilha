@@ -60,7 +60,11 @@ export default function TransferModal({
   const suggestion = useMemo(() => suggest(from, to), [suggest, from, to])
   const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? ''
   const value = parseAmount(amount)
-  const canSavePreset = from && to && from !== to && value > 0
+  // não oferece salvar de novo um atalho que já existe
+  const alreadySaved = presets.some(
+    (p) => p.from_account_id === from && p.to_account_id === to && Number(p.amount) === value,
+  )
+  const canSavePreset = from && to && from !== to && value > 0 && !alreadySaved
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -226,28 +230,55 @@ export default function TransferModal({
             onChange={(e) => setNote(e.target.value)}
           />
 
-          {canSavePreset &&
-            (savingPreset ? (
-              <div className="flex items-center gap-2">
-                <input
-                  className="input flex-1 py-1.5 text-sm"
-                  placeholder={`Nome do atalho (${nameOf(from)} → ${nameOf(to)})`}
-                  value={presetName}
-                  onChange={(e) => setPresetName(e.target.value)}
-                />
-                <button type="button" className="btn-ghost shrink-0 px-2.5 py-1.5 text-xs" onClick={() => void savePreset()}>
-                  Salvar atalho
-                </button>
+          {canSavePreset && (
+            <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="min-w-0 flex-1 basis-52">
+                  <p className="text-xs font-semibold text-sky-200">★ Salvar como atalho?</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                    Da próxima vez, um clique preenche{' '}
+                    <strong className="text-slate-100">{formatBRL(value)}</strong> de{' '}
+                    <strong className="text-slate-100">{nameOf(from)}</strong> para{' '}
+                    <strong className="text-slate-100">{nameOf(to)}</strong>.
+                  </p>
+                </div>
+                {!savingPreset && (
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0 border-sky-500/50 px-3 py-1 text-xs text-sky-200 hover:bg-sky-500/10"
+                    onClick={() => setSavingPreset(true)}
+                  >
+                    Criar atalho
+                  </button>
+                )}
               </div>
-            ) : (
-              <button
-                type="button"
-                className="text-[11px] font-medium text-slate-400 underline hover:text-slate-200"
-                onClick={() => setSavingPreset(true)}
-              >
-                ★ salvar {formatBRL(value)} de {nameOf(from)} para {nameOf(to)} como atalho
-              </button>
-            ))}
+              {savingPreset && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input
+                    className="input min-w-0 flex-1 basis-40 py-1.5 text-sm"
+                    placeholder={`Nome (ex.: ${nameOf(from)} → ${nameOf(to)})`}
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0 border-sky-500/50 px-3 py-1.5 text-xs text-sky-200 hover:bg-sky-500/10"
+                    onClick={() => void savePreset()}
+                  >
+                    Salvar atalho
+                  </button>
+                  <button
+                    type="button"
+                    className="shrink-0 px-1 text-[11px] text-slate-500 hover:text-slate-300"
+                    onClick={() => setSavingPreset(false)}
+                  >
+                    cancelar
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {error && <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</p>}
           <button className="btn-primary w-full" disabled={busy}>
