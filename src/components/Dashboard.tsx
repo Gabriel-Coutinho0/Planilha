@@ -36,6 +36,9 @@ import { useCategoryData } from '../lib/useCategoryData'
 import SplitModal from './SplitModal'
 import SharesPanel from './SharesPanel'
 import DebtsPanel from './DebtsPanel'
+import AnalysisPanel from './AnalysisPanel'
+import { analyze } from '../lib/insights'
+import { useCategories } from '../lib/categories'
 import { BottomNav, Sidebar, type View } from './AppNav'
 import SettleModal from './SettleModal'
 import { useDebts } from '../lib/useDebts'
@@ -745,7 +748,33 @@ export default function Dashboard() {
   const iOwe = debts.debts
     .filter((d) => !d.paid && d.year * 12 + (d.month - 1) <= viewKey)
     .reduce((t, d) => t + Number(d.amount), 0)
+  const { parentOf } = useCategories()
+  const analysis = useMemo(
+    () =>
+      analyze({
+        year,
+        month,
+        summaries: data.summaries,
+        transactions: data.transactions,
+        fixedExpenses: data.fixedExpenses,
+        budgets: budgets.budgets,
+        lowBalance: data.lowBalanceAlert,
+        cards: cards.cards.map((c) => ({
+          name: c.name,
+          used: cards.usedOf(c.id),
+          limit: Number(c.credit_limit),
+          alertPct: cards.alertPct,
+        })),
+        overdueCount,
+        overdueTotal,
+        commitments,
+        parentOf,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [year, month, data.summaries, data.transactions, data.fixedExpenses, budgets.budgets, data.lowBalanceAlert, cards.cards, cards.pendingTx, cards.pendingFixed, overdueCount, overdueTotal, commitments, parentOf],
+  )
   const navBadges: Partial<Record<View, number>> = {
+    insights: analysis.alerts.filter((i) => i.level === 'alert' || i.level === 'warn').length,
     people:
       shares.shares.filter((x) => !x.paid && x.year * 12 + (x.month - 1) <= viewKey).length +
       debts.debts.filter((d) => !d.paid && d.year * 12 + (d.month - 1) <= viewKey).length,
@@ -1144,6 +1173,16 @@ export default function Dashboard() {
               }}
             />
           </>
+        )}
+
+        {view === 'insights' && (
+          <AnalysisPanel
+            analysis={analysis}
+            year={year}
+            month={month}
+            onNavigate={navigateMonth}
+            onGo={(v) => changeView(v)}
+          />
         )}
 
         {view === 'month' && invoicesEl}

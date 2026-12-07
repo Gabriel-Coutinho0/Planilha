@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-export type View = 'month' | 'people' | 'cards' | 'accounts' | 'year' | 'search' | 'config'
+export type View = 'month' | 'people' | 'cards' | 'accounts' | 'year' | 'insights' | 'search' | 'config'
 
 interface Item {
   view: View
@@ -79,6 +79,12 @@ const ICON = {
       <circle cx="19" cy="12" r="1.7" />
     </svg>
   ),
+  insights: (
+    <Svg>
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+    </Svg>
+  ),
   bell: (
     <Svg>
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" />
@@ -103,11 +109,12 @@ const ITEMS: Item[] = [
   { view: 'cards', label: 'Cartões', hint: 'Faturas, limites e parcelamentos', icon: ICON.cards },
   { view: 'accounts', label: 'Contas', hint: 'Contas, caixinhas e investimentos', icon: ICON.accounts },
   { view: 'year', label: 'Ano', hint: 'Resumo e gráficos do ano', icon: ICON.year },
+  { view: 'insights', label: 'Análises', hint: 'Para onde vai o dinheiro e o que melhorar', icon: ICON.insights },
   { view: 'search', label: 'Buscar', hint: 'Procurar um lançamento', icon: ICON.search },
   { view: 'config', label: 'Configurar', hint: 'Fixos, receitas, categorias e regras', icon: ICON.config },
 ]
 const BOTTOM: View[] = ['month', 'people', 'cards', 'accounts']
-const MORE: View[] = ['year', 'search', 'config']
+const MORE: View[] = ['insights', 'year', 'search', 'config']
 
 export interface NavActions {
   remindersSupported: boolean
