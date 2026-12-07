@@ -198,11 +198,10 @@ const NO_BANK = 'Sem banco'
 const NO_CATEGORY = 'Sem categoria'
 const NO_CARD = 'Sem cartão'
 
-type GroupBy = 'bank' | 'card' | 'category' | 'none'
+type GroupBy = 'bank' | 'category' | 'none'
 
 const GROUP_OPTIONS: { value: GroupBy; label: string }[] = [
   { value: 'bank', label: 'Banco' },
-  { value: 'card', label: 'Cartão' },
   { value: 'category', label: 'Categoria' },
   { value: 'none', label: 'Sem agrupar' },
 ]
@@ -292,6 +291,7 @@ export default function MonthDetail({
   // grupos de "Lançamentos e contas" começam recolhidos; aqui ficam os que você abriu
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const groupKey = (name: string) => `${groupBy}:${name}`
+  const cardKey = (group: string, cardId: string) => `${groupBy}:${group}|card:${cardId}`
   function toggleGroup(name: string) {
     setOpenGroups((cur) => {
       const next = new Set(cur)
@@ -322,27 +322,30 @@ export default function MonthDetail({
     const map = new Map<string, number>()
     if (groupBy === 'none') return map
     for (const f of activeFixed) {
-      const key =
-        groupBy === 'bank'
-          ? f.bank || NO_BANK
-          : groupBy === 'card'
-            ? cardLabel(f.card_id)
-            : f.category || NO_CATEGORY
+      const key = groupBy === 'bank' ? f.bank || NO_BANK : f.category || NO_CATEGORY
       map.set(key, (map.get(key) ?? 0) + Number(f.amount))
     }
     return map
-  }, [activeFixed, groupBy, cards])
+  }, [activeFixed, groupBy])
+
+  // gastos fixos no cartão, por grupo e cartão (entram no total do cartão dentro do grupo)
+  const fixedCardTotals = useMemo(() => {
+    const map = new Map<string, number>()
+    if (groupBy === 'none') return map
+    for (const f of activeFixed) {
+      if (!f.card_id) continue
+      const key = groupBy === 'bank' ? f.bank || NO_BANK : f.category || NO_CATEGORY
+      const k = `${key}\u0001${f.card_id}`
+      map.set(k, (map.get(k) ?? 0) + Number(f.amount))
+    }
+    return map
+  }, [activeFixed, groupBy])
 
   const groups = useMemo(() => {
     if (groupBy === 'none') return null
     const map = new Map<string, Transaction[]>()
     for (const t of rows) {
-      const key =
-        groupBy === 'bank'
-          ? t.bank || NO_BANK
-          : groupBy === 'card'
-            ? cardLabel(t.card_id)
-            : t.category || NO_CATEGORY
+      const key = groupBy === 'bank' ? t.bank || NO_BANK : t.category || NO_CATEGORY
       const arr = map.get(key)
       if (arr) arr.push(t)
       else map.set(key, [t])
@@ -351,13 +354,37 @@ export default function MonthDetail({
       if (!map.has(key)) map.set(key, [])
     }
     return [...map.entries()]
-      .map(([name, txs]) => ({
-        name,
-        txs,
-        total: txs.reduce((s, t) => s + Number(t.amount), 0) + (fixedKeyTotals.get(name) ?? 0),
-      }))
+      .map(([name, txs]) => {
+        // dentro do grupo, as compras de cada cartão viram um subgrupo; o resto fica solto embaixo
+        const cardIds = new Set<string>()
+        for (const t of txs) if (t.card_id) cardIds.add(t.card_id)
+        for (const k of fixedCardTotals.keys()) {
+          const [g, id] = k.split('\u0001')
+          if (g === name) cardIds.add(id)
+        }
+        const cardGroups = [...cardIds]
+          .map((id) => {
+            const cardTxs = txs.filter((t) => t.card_id === id)
+            const fixed = fixedCardTotals.get(`${name}\u0001${id}`) ?? 0
+            return {
+              id,
+              name: cardLabel(id),
+              txs: cardTxs,
+              fixed,
+              total: cardTxs.reduce((s, t) => s + Number(t.amount), 0) + fixed,
+            }
+          })
+          .sort((a, b) => b.total - a.total)
+        return {
+          name,
+          txs,
+          cardGroups,
+          loose: txs.filter((t) => !t.card_id),
+          total: txs.reduce((s, t) => s + Number(t.amount), 0) + (fixedKeyTotals.get(name) ?? 0),
+        }
+      })
       .sort((a, b) => b.total - a.total)
-  }, [rows, groupBy, fixedKeyTotals, cards])
+  }, [rows, groupBy, fixedKeyTotals, fixedCardTotals, cards])
 
   const [desc, setDesc] = useState('')
   const [amount, setAmount] = useState('')
@@ -1116,7 +1143,7 @@ export default function MonthDetail({
                   setOpenGroups(
                     groups.every((g) => openGroups.has(groupKey(g.name)))
                       ? new Set()
-                      : new Set(groups.map((g) => groupKey(g.name))),
+                      : new Set(groups.flatMap((g) => [groupKey(g.name), ...g.cardGroups.map((c) => cardKey(g.name, c.id))])),
                   )
                 }
               >
@@ -1145,15 +1172,9 @@ export default function MonthDetail({
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-800/30 px-3 py-2 text-xs text-slate-400">
           <span className="font-semibold text-slate-300">Gasto por cartão</span>
           {perCard.map(([name, total]) => (
-            <button
-              key={name}
-              type="button"
-              className="whitespace-nowrap hover:text-slate-200"
-              onClick={() => setGroupBy('card')}
-              title="Agrupar a lista por cartão"
-            >
+            <span key={name} className="whitespace-nowrap">
               💳 {name} <span className="font-semibold tabular-nums text-slate-200">{formatBRL(total)}</span>
-            </button>
+            </span>
           ))}
         </div>
       )}
@@ -1191,8 +1212,48 @@ export default function MonthDetail({
                     </span>
                   </button>
                   {isOpen &&
-                    (g.txs.length > 0 ? (
-                      <ul className="divide-y divide-slate-800">{g.txs.map(renderTxRow)}</ul>
+                    (g.txs.length > 0 || g.cardGroups.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {g.cardGroups.map((c) => {
+                          const cOpen = openGroups.has(cardKey(g.name, c.id)) || c.txs.some((t) => t.id === editingId)
+                          const cPending = c.txs.filter((t) => !t.paid).length
+                          return (
+                            <div key={c.id} className="ml-2 border-l-2 border-slate-800 pl-2 sm:ml-3 sm:pl-3">
+                              <button
+                                type="button"
+                                className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-left hover:bg-slate-800/50"
+                                onClick={() => toggleGroup(`${g.name}|card:${c.id}`)}
+                                aria-expanded={cOpen}
+                              >
+                                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs font-semibold text-slate-300">
+                                  <span className="text-[10px] text-slate-400">{cOpen ? '▾' : '▸'}</span>
+                                  <span>💳 {c.name}</span>
+                                  <span className="font-normal text-slate-500">
+                                    · {c.txs.length} {c.txs.length === 1 ? 'compra' : 'compras'}
+                                    {c.fixed > 0 && ` + fixos ${formatBRL(c.fixed)}`}
+                                  </span>
+                                  {c.txs.length > 0 &&
+                                    (cPending > 0 ? (
+                                      <span className="font-normal text-amber-300">· {cPending} a pagar</span>
+                                    ) : (
+                                      <span className="font-normal text-emerald-400">· tudo pago</span>
+                                    ))}
+                                </span>
+                                <span className="shrink-0 text-xs font-semibold text-slate-400 tabular-nums">
+                                  {formatBRL(c.total)}
+                                </span>
+                              </button>
+                              {cOpen &&
+                                (c.txs.length > 0 ? (
+                                  <ul className="divide-y divide-slate-800">{c.txs.map(renderTxRow)}</ul>
+                                ) : (
+                                  <p className="pb-1 text-[11px] text-slate-500">Só gastos fixos neste cartão.</p>
+                                ))}
+                            </div>
+                          )
+                        })}
+                        {g.loose.length > 0 && <ul className="divide-y divide-slate-800">{g.loose.map(renderTxRow)}</ul>}
+                      </div>
                     ) : (
                       <p className="text-[11px] text-slate-500">Só gastos fixos deste grupo.</p>
                     ))}
