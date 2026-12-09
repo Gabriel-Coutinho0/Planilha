@@ -193,6 +193,8 @@ export interface ContasBridge {
   received: number
   fromPeople: number
   paid: number
+  /** Faturas de cartão pagas pela conta (compras de meses anteriores, não são gasto do mês). */
+  invoices: number
   transfers: number
   other: number
   balance: number
@@ -208,7 +210,7 @@ export function contasBridge(
   const ids = new Set(accounts.filter((a) => a.kind === 'conta').map((a) => a.id))
   const start = `${year}-${pad(month)}-01`
   const end = `${year}-${pad(month)}-31`
-  const b: ContasBridge = { initial: 0, received: 0, fromPeople: 0, paid: 0, transfers: 0, other: 0, balance: 0 }
+  const b: ContasBridge = { initial: 0, received: 0, fromPeople: 0, paid: 0, invoices: 0, transfers: 0, other: 0, balance: 0 }
   for (const m of movements) {
     if (!ids.has(m.account_id)) continue
     const d = m.occurred_on.slice(0, 10)
@@ -221,6 +223,8 @@ export function contasBridge(
     if (m.transfer_id) b.transfers += v
     else if (m.income_id) b.received += v
     else if (key.startsWith('share:') || key.startsWith('fshare:')) b.fromPeople += v
+    // o pagamento de fatura só se identifica pela nota ("Fatura <cartão> (vence ...)", criada em Dashboard.tsx)
+    else if (!m.transaction_id && m.kind === 'retirada' && (m.note ?? '').startsWith('Fatura ')) b.invoices += v
     else if (m.transaction_id || key.startsWith('fixed:') || key.startsWith('debt:')) b.paid += v
     else b.other += v
   }
