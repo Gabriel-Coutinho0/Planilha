@@ -186,3 +186,43 @@ function contasFlow(inp: Input): Cashflow {
   }
   return result as Cashflow
 }
+
+/** De onde veio a variação do saldo das contas bancárias no mês (Inicial → Saldo), por tipo de movimentação. */
+export interface ContasBridge {
+  initial: number
+  received: number
+  fromPeople: number
+  paid: number
+  transfers: number
+  other: number
+  balance: number
+}
+
+/** Só vale para mês passado ou corrente (nos futuros o saldo é previsão, não movimentação). */
+export function contasBridge(
+  accounts: SavingsAccount[],
+  movements: SavingsMovement[],
+  year: number,
+  month: number,
+): ContasBridge {
+  const ids = new Set(accounts.filter((a) => a.kind === 'conta').map((a) => a.id))
+  const start = `${year}-${pad(month)}-01`
+  const end = `${year}-${pad(month)}-31`
+  const b: ContasBridge = { initial: 0, received: 0, fromPeople: 0, paid: 0, transfers: 0, other: 0, balance: 0 }
+  for (const m of movements) {
+    if (!ids.has(m.account_id)) continue
+    const d = m.occurred_on.slice(0, 10)
+    const v = m.kind === 'deposito' ? Number(m.amount) : -Number(m.amount)
+    if (d < start) b.initial += v
+    if (d > end) continue
+    b.balance += v
+    if (d < start) continue
+    const key = m.source_key ?? ''
+    if (m.transfer_id) b.transfers += v
+    else if (m.income_id) b.received += v
+    else if (key.startsWith('share:') || key.startsWith('fshare:')) b.fromPeople += v
+    else if (m.transaction_id || key.startsWith('fixed:') || key.startsWith('debt:')) b.paid += v
+    else b.other += v
+  }
+  return b
+}

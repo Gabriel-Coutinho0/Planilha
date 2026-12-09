@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import type { Cashflow } from '../lib/cashflow'
+import type { Cashflow, ContasBridge } from '../lib/cashflow'
 import { MONTHS, formatBRL } from '../lib/format'
 
 interface Props {
   year: number
   month: number
   flow: Cashflow
+  /** Movimentações do mês nas contas (null em meses futuros). */
+  bridge: ContasBridge
   hasAccounts: boolean
   /** Tem caixinha cadastrada (mostra a opção de somar ou não). */
   hasCaixinhas: boolean
@@ -16,7 +18,7 @@ interface Props {
 const tone = (v: number) => (v >= 0 ? 'text-emerald-300' : 'text-rose-300')
 
 /** Saldo das contas no mês: Inicial → Saldo (o que já aconteceu) → Previsto (com o que falta entrar e sair). */
-export default function CashflowCard({ year, month, flow, hasAccounts, hasCaixinhas, withCaixinhas, onWithCaixinhas }: Props) {
+export default function CashflowCard({ year, month, flow, bridge, hasAccounts, hasCaixinhas, withCaixinhas, onWithCaixinhas }: Props) {
   if (!hasAccounts) {
     return (
       <div className="mb-4 rounded-xl bg-slate-800/30 p-3 text-xs text-slate-400">
@@ -120,6 +122,41 @@ export default function CashflowCard({ year, month, flow, hasAccounts, hasCaixin
             <span className="tabular-nums text-rose-300">− {formatBRL(flow.invoicesPending)}</span>
           </li>
         </ul>
+      )}
+      {details && flow.kind !== 'future' && (
+        <div className="mt-3 rounded-lg bg-slate-800/50 p-2.5">
+          <p className="mb-1.5 text-xs font-semibold text-slate-300">Como o saldo das contas chegou até aqui</p>
+          <ul className="space-y-1 text-xs">
+            {(
+              [
+                ['Saldo das contas no começo do mês', bridge.initial, null],
+                ['Receitas recebidas', bridge.received, 'sign'],
+                ['Pessoas que pagaram a parte delas', bridge.fromPeople, 'sign'],
+                ['Gastos e dívidas pagos', bridge.paid, 'sign'],
+                ['Transferências (caixinhas e outras contas)', bridge.transfers, 'sign'],
+                ['Outros depósitos e retiradas', bridge.other, 'sign'],
+              ] as const
+            )
+              .filter(([, v, kind]) => kind === null || Math.abs(v) >= 0.005)
+              .map(([label, v, kind]) => (
+                <li key={label} className="flex justify-between gap-3 text-slate-400">
+                  <span>{label}</span>
+                  <span className={`tabular-nums ${kind === null ? 'text-slate-200' : tone(v)}`}>
+                    {kind === null ? formatBRL(v) : `${v >= 0 ? '+' : '−'} ${formatBRL(Math.abs(v))}`}
+                  </span>
+                </li>
+              ))}
+            <li className="flex justify-between gap-3 border-t border-slate-700 pt-1 font-semibold text-slate-200">
+              <span>{past ? 'Saldo no fim do mês' : 'Saldo das contas hoje'}</span>
+              <span className="tabular-nums">{formatBRL(bridge.balance)}</span>
+            </li>
+          </ul>
+          <p className="mt-2 text-[11px] leading-snug text-slate-500">
+            Por isso a <strong className="text-slate-400">sobra do mês</strong> (renda − gastos do mês) pode ser
+            diferente do previsto: ela não conta o saldo que veio de antes nem o dinheiro que você transferiu para
+            caixinhas, só o que entrou e saiu no mês.
+          </p>
+        </div>
       )}
       {details && (
       <p className="mt-2 text-[11px] text-slate-500">
