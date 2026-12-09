@@ -53,7 +53,7 @@ import BillsPanel from './BillsPanel'
 import IncomesBlock from './IncomesBlock'
 import IncomeTemplatesPanel from './IncomeTemplatesPanel'
 import CashflowCard from './CashflowCard'
-import { computeCashflow } from '../lib/cashflow'
+import { computeCashflow, contasBridge } from '../lib/cashflow'
 import { estimatedBalance } from '../lib/yield'
 import { useCashflowSources } from '../lib/useCashflow'
 import { monthIncomeItems, templateAppliesToMonth, type IncomeItem } from '../lib/incomes'
@@ -340,6 +340,11 @@ export default function Dashboard() {
       caixinhas,
       caixinhasAt,
     ],
+  )
+
+  const bridge = useMemo(
+    () => contasBridge(savings.accounts, savings.movements, year, month),
+    [savings.accounts, savings.movements, year, month],
   )
 
   function navigateMonth(delta: -1 | 1) {
@@ -938,6 +943,7 @@ export default function Dashboard() {
                   year={year}
                   month={month}
                   flow={cashflow}
+                  bridge={bridge}
                   hasAccounts={savings.accounts.some((a) => a.kind === 'conta')}
                   hasCaixinhas={caixinhas.length > 0}
                   withCaixinhas={withCaixinhas}
