@@ -133,6 +133,7 @@ export default function CashflowCard({ year, month, flow, bridge, hasAccounts, h
                 ['Receitas recebidas', bridge.received, 'sign'],
                 ['Pessoas que pagaram a parte delas', bridge.fromPeople, 'sign'],
                 ['Gastos e dívidas pagos', bridge.paid, 'sign'],
+                ['Faturas de cartão pagas', bridge.invoices, 'sign'],
                 ['Transferências (caixinhas e outras contas)', bridge.transfers, 'sign'],
                 ['Outros depósitos e retiradas', bridge.other, 'sign'],
               ] as const
