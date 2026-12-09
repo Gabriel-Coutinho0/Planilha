@@ -14,6 +14,15 @@ import { useCards } from '../lib/useCards'
 import { useBudgets } from '../lib/useBudgets'
 import { useRecurring } from '../lib/useRecurring'
 import { useCommitments } from '../lib/useCommitments'
+import {
+  categoryTrends,
+  installmentsEnd,
+  patrimonyHistory,
+  savedByMonth,
+  subscriptions,
+  topExpenses,
+  upcomingDue,
+} from '../lib/informativos'
 import { useRules } from '../lib/useRules'
 import { useInstallments } from '../lib/useInstallments'
 import { fixedAppliesToMonth, fixedAt, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
@@ -76,6 +85,7 @@ import BudgetsPanel from './BudgetsPanel'
 const BreakdownChart = lazy(() => import('./BreakdownChart'))
 const SummaryChart = lazy(() => import('./SummaryChart'))
 const CommitmentChart = lazy(() => import('./CommitmentChart'))
+const PatrimonyHistoryChart = lazy(() => import('./PatrimonyHistoryChart'))
 import RecurringPanel from './RecurringPanel'
 import RecurringBlock from './RecurringBlock'
 import SearchPanel from './SearchPanel'
@@ -83,6 +93,9 @@ import TransferModal from './TransferModal'
 import NewSavingsAccountModal from './NewSavingsAccountModal'
 import SavingsDetailModal from './SavingsDetailModal'
 import PatrimonyCard from './PatrimonyCard'
+import UpcomingBills from './UpcomingBills'
+import InsightsExtras from './InsightsExtras'
+import InstallmentsEndCard from './InstallmentsEndCard'
 import NoticeModal from './NoticeModal'
 import MoneyInput from './MoneyInput'
 import Toast from './Toast'
@@ -782,6 +795,29 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [year, month, data.summaries, data.transactions, data.fixedExpenses, budgets.budgets, data.lowBalanceAlert, cards.cards, cards.pendingTx, cards.pendingFixed, overdueCount, overdueTotal, commitments, parentOf],
   )
+  const upcoming = useMemo(
+    () => upcomingDue(year === thisYear ? data.transactions : [], invoices, todayISO(), 7),
+    [year, thisYear, data.transactions, invoices],
+  )
+  const patrimonyPoints = useMemo(
+    () => patrimonyHistory(savings.accounts, savings.movements, savings.cdiRate, new Date()),
+    [savings.accounts, savings.movements, savings.cdiRate],
+  )
+  const installmentsEndInfo = useMemo(() => installmentsEnd(commitments, new Date()), [commitments])
+  const savedMonths = useMemo(
+    () => savedByMonth(savings.accounts, savings.movements, year),
+    [savings.accounts, savings.movements, year],
+  )
+  const savedYear = savedMonths.reduce((s, v) => s + v, 0)
+  const topSpent = useMemo(
+    () => topExpenses(data.transactions, data.fixedExpenses, year, month),
+    [data.transactions, data.fixedExpenses, year, month],
+  )
+  const trendInfo = useMemo(
+    () => categoryTrends(data.transactions, data.fixedExpenses, year, month, parentOf),
+    [data.transactions, data.fixedExpenses, year, month, parentOf],
+  )
+  const subsInfo = useMemo(() => subscriptions(data.fixedExpenses, year, month), [data.fixedExpenses, year, month])
   const navBadges: Partial<Record<View, number>> = {
     insights: analysis.alerts.filter((i) => i.level === 'alert' || i.level === 'warn').length,
     people:
@@ -881,6 +917,10 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
+        )}
+
+        {view === 'month' && (
+          <UpcomingBills items={upcoming} days={7} onOpenCards={() => changeView('cards')} />
         )}
 
         {(view === 'month' || view === 'accounts' || view === 'year') && patrimonyEl}
@@ -1205,6 +1245,23 @@ export default function Dashboard() {
           />
         )}
 
+        {view === 'insights' && (
+          <InsightsExtras
+            year={year}
+            month={month}
+            income={analysis.income}
+            spentMonth={analysis.spent}
+            savedMonth={savedMonths[month - 1] ?? 0}
+            savedYear={savedYear}
+            incomeYear={data.annual.salary}
+            top={topSpent}
+            trends={trendInfo}
+            subs={subsInfo}
+            fixedExpenses={data.fixedExpenses}
+            loadMonth={data.loadMonthTransactions}
+          />
+        )}
+
         {view === 'month' && invoicesEl}
 
         {view === 'cards' && (
@@ -1308,7 +1365,7 @@ export default function Dashboard() {
         {view === 'year' && (
         <>
         {/* Resumo anual */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard
             label={`Renda ${year}`}
             value={data.annual.salary}
@@ -1321,6 +1378,12 @@ export default function Dashboard() {
             value={data.annual.remaining}
             tone="auto"
             hint={data.annual.remaining >= 0 ? 'no azul 🎉' : 'no vermelho'}
+          />
+          <StatCard
+            label="Guardado no ano"
+            value={savedYear}
+            tone="auto"
+            hint={data.annual.salary > 0 ? `${Math.round((savedYear / data.annual.salary) * 100)}% da renda` : undefined}
           />
         </section>
 
@@ -1369,12 +1432,18 @@ export default function Dashboard() {
         {chartsEl}
 
         <Suspense fallback={chartFallback}>
+          <PatrimonyHistoryChart points={patrimonyPoints} />
+        </Suspense>
+
+        <Suspense fallback={chartFallback}>
           <CommitmentChart
             rows={commitments}
             fixedExpenses={data.fixedExpenses}
             incomeOf={incomeOf}
           />
         </Suspense>
+
+        <InstallmentsEndCard data={installmentsEndInfo} />
 
         <EmergencyCard
           saved={savings.patrimonyTotals.caixinhas}
