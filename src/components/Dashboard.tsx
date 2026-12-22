@@ -13,6 +13,7 @@ import { useNotices } from '../lib/useNotices'
 import { useCards } from '../lib/useCards'
 import { useBudgets } from '../lib/useBudgets'
 import { useRecurring } from '../lib/useRecurring'
+import { useCollapsed } from '../lib/useCollapsed'
 import { useCommitments } from '../lib/useCommitments'
 import {
   categoryTrends,
@@ -93,7 +94,7 @@ import TransferModal from './TransferModal'
 import NewSavingsAccountModal from './NewSavingsAccountModal'
 import SavingsDetailModal from './SavingsDetailModal'
 import PatrimonyCard from './PatrimonyCard'
-import UpcomingBills from './UpcomingBills'
+import QuickSummary from './QuickSummary'
 import QuickAdd from './QuickAdd'
 import InsightsExtras from './InsightsExtras'
 import InstallmentsEndCard from './InstallmentsEndCard'
@@ -141,6 +142,7 @@ export default function Dashboard() {
   }, [view, year, month])
   const shares = useShares(DEMO ? 'demo' : user!.id, data.transactions, data.fixedExpenses, sharesUpToKey)
   const [monthAccountsOpen, setMonthAccountsOpen] = useState(false)
+  const [balanceOpen, toggleBalance] = useCollapsed('mes-saldo', false)
   const debts = useDebts(DEMO ? 'demo' : user!.id)
   const txItems = useItems(DEMO ? 'demo' : user!.id, [data.transactions])
   const [settlePerson, setSettlePerson] = useState<string | null>(null)
@@ -947,10 +949,20 @@ export default function Dashboard() {
         )}
 
         {view === 'month' && (
-          <UpcomingBills items={upcoming} days={7} onOpenCards={() => changeView('cards')} />
+          <QuickSummary
+            items={upcoming}
+            days={7}
+            contas={savings.patrimonyTotals.contas}
+            caixinhas={savings.patrimonyTotals.caixinhas}
+            investimentos={savings.patrimonyTotals.investimentos}
+            forecastDelta={yearEndDelta}
+            endLabel={`dez/${thisYear}`}
+            onOpenCards={() => changeView('cards')}
+            onOpenAccounts={() => changeView('accounts')}
+          />
         )}
 
-        {(view === 'month' || view === 'accounts' || view === 'year') && patrimonyEl}
+        {(view === 'accounts' || view === 'year') && patrimonyEl}
 
         {view === 'month' && selected && (
           <MonthDetail
@@ -1005,6 +1017,25 @@ export default function Dashboard() {
             usingIncomeTemplates={data.usingIncomeTemplates}
             balanceSlot={
               <>
+                <button
+                  type="button"
+                  className="mb-4 flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-slate-800/30 px-3 py-2.5 text-left hover:bg-slate-800/50"
+                  onClick={toggleBalance}
+                  aria-expanded={balanceOpen}
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-300">
+                    <span className="text-[10px] text-slate-400">{balanceOpen ? '▾' : '▸'}</span>
+                    Saldo e contas
+                  </span>
+                  {savings.accounts.some((a) => a.kind === 'conta') && (
+                    <span className="text-xs text-slate-400">
+                      {cashflow.kind === 'past' ? 'terminou com ' : 'previsto no fim do mês '}
+                      <strong className="tabular-nums text-slate-200">{formatBRL(cashflow.expected)}</strong>
+                    </span>
+                  )}
+                </button>
+                {balanceOpen && (
+                  <>
                 <CashflowCard
                   year={year}
                   month={month}
@@ -1045,6 +1076,8 @@ export default function Dashboard() {
                     </button>
                     {monthAccountsOpen && <div className="mt-2">{savingsEl}</div>}
                   </div>
+                )}
+                  </>
                 )}
               </>
             }
