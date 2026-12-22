@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoId, demoStore } from './demoStore'
 import { fixedForMonth } from './fixedExpense'
@@ -121,12 +122,16 @@ export function useCards(
     }
     try {
       const [tx, st] = await Promise.all([
-        supabase
-          .from('transactions')
-          .select('*')
-          .eq('user_id', userId)
-          .eq('paid', false)
-          .not('card_id', 'is', null),
+        fetchAll((from, to) =>
+          supabase
+            .from('transactions')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('paid', false)
+            .not('card_id', 'is', null)
+            .order('id')
+            .range(from, to),
+        ),
         supabase
           .from('fixed_expense_status')
           .select('fixed_expense_id, year, month')

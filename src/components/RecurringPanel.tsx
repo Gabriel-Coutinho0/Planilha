@@ -32,26 +32,29 @@ export default function RecurringPanel({ items, cards, knownBanks, onAdd, onUpda
     e.preventDefault()
     if (!name.trim()) return
     setBusy(true)
-    const card = method === 'cartao' ? cards.find((c) => c.id === cardId) : undefined
-    const d = Math.floor(Number(day))
-    await onAdd({
-      name: name.trim(),
-      amount: parseAmount(amount),
-      category: category || null,
-      method: method || null,
-      bank: card ? card.bank || card.name : bank.trim() || null,
-      card_id: card?.id ?? null,
-      day: d >= 1 && d <= 31 ? d : null,
-      active: true,
-    })
-    setName('')
-    setAmount('')
-    setDay('')
-    setCategory('')
-    setMethod('')
-    setBank('')
-    setCardId('')
-    setBusy(false)
+    try {
+      const card = method === 'cartao' ? cards.find((c) => c.id === cardId) : undefined
+      const d = Math.floor(Number(day))
+      await onAdd({
+        name: name.trim(),
+        amount: parseAmount(amount),
+        category: category || null,
+        method: method || null,
+        bank: card ? card.bank || card.name : bank.trim() || null,
+        card_id: card?.id ?? null,
+        day: d >= 1 && d <= 31 ? d : null,
+        active: true,
+      })
+      setName('')
+      setAmount('')
+      setDay('')
+      setCategory('')
+      setMethod('')
+      setBank('')
+      setCardId('')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

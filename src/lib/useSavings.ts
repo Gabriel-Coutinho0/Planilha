@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoId, demoStore } from './demoStore'
 import { todayISO } from './format'
@@ -78,11 +79,15 @@ export function useSavings(userId: string, refreshKey?: unknown): SavingsData {
     try {
       const [acc, mov, settings] = await Promise.all([
         supabase.from('savings_accounts').select('*').eq('user_id', userId).order('created_at'),
-        supabase
-          .from('savings_movements')
-          .select('*')
-          .eq('user_id', userId)
-          .order('occurred_on', { ascending: false }),
+        fetchAll((from, to) =>
+          supabase
+            .from('savings_movements')
+            .select('*')
+            .eq('user_id', userId)
+            .order('occurred_on', { ascending: false })
+            .order('id')
+            .range(from, to),
+        ),
         supabase
           .from('user_settings')
           .select('cdi_rate, emergency_months')
@@ -109,11 +114,15 @@ export function useSavings(userId: string, refreshKey?: unknown): SavingsData {
       setMovements([...demoStore.savingsMovements])
       return
     }
-    const mov = await supabase
-      .from('savings_movements')
-      .select('*')
-      .eq('user_id', userId)
-      .order('occurred_on', { ascending: false })
+    const mov = await fetchAll((from, to) =>
+      supabase
+        .from('savings_movements')
+        .select('*')
+        .eq('user_id', userId)
+        .order('occurred_on', { ascending: false })
+        .order('id')
+        .range(from, to),
+    )
     if (!mov.error) setMovements((mov.data ?? []) as SavingsMovement[])
   }, [userId])
 

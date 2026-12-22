@@ -490,121 +490,124 @@ export default function MonthDetail({
       return
     }
     setBusy(true)
-    const splitNames = resolved.people.map((p) => ({ name: p.name, amount: p.amount }))
-    const bankValue = method === 'cartao' && card ? card.bank || card.name : bank.trim() || null
-    if (repeat === 'fixed') {
-      // gasto fixo já conta em todos os meses a partir deste: não cria lançamento avulso
-      await onAddFixed(desc.trim() || 'Sem descrição', v, {
-        category: category || null,
-        method: method || null,
-        bank: bankValue,
-        note: note.trim() || null,
-        startYear: year,
-        startMonth: month,
-        cardId: card?.id ?? null,
-        dueDay: !card && due ? Number(due.slice(8, 10)) : null,
-      })
-      onNotify?.('Gasto fixo criado: vale deste mês em diante.')
-    } else if (installments && count > 1) {
-      // sem cartão, a 1ª parcela cai no mês da data escolhida
-      let startYear = !card && date ? Number(date.slice(0, 4)) : year
-      let startMonth = !card && date ? Number(date.slice(5, 7)) : month
-      let day = Number(date.slice(8, 10)) || 1
-      let due: { offset: number; day: number } | undefined
-      if (card) {
-        // 1ª parcela no mês da fatura (pela configuração do cartão); cada parcela vence no dia de vencimento
-        const st = cardStatementMonth(card, date)
-        const first = cardDueDate(card, date)
-        startYear = st.year
-        startMonth = st.month
-        due = {
-          offset: Number(first.slice(0, 4)) * 12 + Number(first.slice(5, 7)) - (st.year * 12 + st.month),
-          day: Number(first.slice(8, 10)),
-        }
-      }
-      const res = await onAddInstallments({
-        description: desc.trim() || 'Sem descrição',
-        count,
-        amount: v,
-        startYear,
-        startMonth,
-        day,
-        method: method || null,
-        category: category || null,
-        bank: bankValue,
-        note: note.trim() || null,
-        cardId: card?.id ?? null,
-        due,
-        split: splitNames,
-      })
-      const extra = res.addedNextYears > 0 ? ` (${res.addedNextYears} em anos seguintes)` : ''
-      onInstallmentsAdded?.(`${count} parcelas adicionadas${extra}.`)
-    } else {
-      let recurringId: string | null = null
-      if (repeat === 'recurring') {
-        const dayOf = (iso: string) => Math.min(31, Math.max(1, Number(iso.slice(8, 10)) || 1))
-        const item = await onAddRecurring({
-          name: desc.trim() || 'Sem descrição',
-          amount: v,
+    try {
+      const splitNames = resolved.people.map((p) => ({ name: p.name, amount: p.amount }))
+      const bankValue = method === 'cartao' && card ? card.bank || card.name : bank.trim() || null
+      if (repeat === 'fixed') {
+        // gasto fixo já conta em todos os meses a partir deste: não cria lançamento avulso
+        await onAddFixed(desc.trim() || 'Sem descrição', v, {
           category: category || null,
           method: method || null,
           bank: bankValue,
-          card_id: card?.id ?? null,
-          // com vencimento (ou ainda a pagar) vira conta com dia; senão entra como gasto já pago
-          day: due || !paid ? dayOf(due || date) : null,
-          active: true,
+          note: note.trim() || null,
+          startYear: year,
+          startMonth: month,
+          cardId: card?.id ?? null,
+          dueDay: !card && due ? Number(due.slice(8, 10)) : null,
         })
-        recurringId = item.id
-        onNotify?.('Recorrente criado: nos próximos meses aparece o lembrete pra lançar.')
+        onNotify?.('Gasto fixo criado: vale deste mês em diante.')
+      } else if (installments && count > 1) {
+        // sem cartão, a 1ª parcela cai no mês da data escolhida
+        let startYear = !card && date ? Number(date.slice(0, 4)) : year
+        let startMonth = !card && date ? Number(date.slice(5, 7)) : month
+        let day = Number(date.slice(8, 10)) || 1
+        let due: { offset: number; day: number } | undefined
+        if (card) {
+          // 1ª parcela no mês da fatura (pela configuração do cartão); cada parcela vence no dia de vencimento
+          const st = cardStatementMonth(card, date)
+          const first = cardDueDate(card, date)
+          startYear = st.year
+          startMonth = st.month
+          due = {
+            offset: Number(first.slice(0, 4)) * 12 + Number(first.slice(5, 7)) - (st.year * 12 + st.month),
+            day: Number(first.slice(8, 10)),
+          }
+        }
+        const res = await onAddInstallments({
+          description: desc.trim() || 'Sem descrição',
+          count,
+          amount: v,
+          startYear,
+          startMonth,
+          day,
+          method: method || null,
+          category: category || null,
+          bank: bankValue,
+          note: note.trim() || null,
+          cardId: card?.id ?? null,
+          due,
+          split: splitNames,
+        })
+        const extra = res.addedNextYears > 0 ? ` (${res.addedNextYears} em anos seguintes)` : ''
+        onInstallmentsAdded?.(`${count} parcelas adicionadas${extra}.`)
+      } else {
+        let recurringId: string | null = null
+        if (repeat === 'recurring') {
+          const dayOf = (iso: string) => Math.min(31, Math.max(1, Number(iso.slice(8, 10)) || 1))
+          const item = await onAddRecurring({
+            name: desc.trim() || 'Sem descrição',
+            amount: v,
+            category: category || null,
+            method: method || null,
+            bank: bankValue,
+            card_id: card?.id ?? null,
+            // com vencimento (ou ainda a pagar) vira conta com dia; senão entra como gasto já pago
+            day: due || !paid ? dayOf(due || date) : null,
+            active: true,
+          })
+          recurringId = item.id
+          onNotify?.('Recorrente criado: nos próximos meses aparece o lembrete pra lançar.')
+        }
+        // sem cartão, o lançamento vai pro mês da data escolhida; com cartão, pro mês da fatura
+        const place = card && date
+          ? cardStatementMonth(card, date)
+          : date
+            ? { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) }
+            : { year, month }
+        if (place.year !== year || place.month !== month) {
+          onNotify?.(
+            `Lançado em ${MONTHS[place.month - 1]}/${place.year}, ${
+              card ? 'pelo mês da fatura do cartão' : 'pelo mês da data escolhida'
+            }.`,
+          )
+        }
+        await onAddTransaction({
+          year: place.year,
+          month: place.month,
+          description: desc.trim() || 'Sem descrição',
+          amount: v,
+          occurred_on: date,
+          paid,
+          due_date: due || null,
+          method: method || null,
+          category: category || null,
+          bank: bankValue,
+          note: note.trim() || null,
+          card_id: card?.id ?? null,
+          debit_account_id: debitAccount && debit ? debitAccount.id : null,
+          recurring_id: recurringId,
+          split: splitNames,
+          items: rowsToItems(itemRows),
+        })
       }
-      // sem cartão, o lançamento vai pro mês da data escolhida; com cartão, pro mês da fatura
-      const place = card && date
-        ? cardStatementMonth(card, date)
-        : date
-          ? { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) }
-          : { year, month }
-      if (place.year !== year || place.month !== month) {
-        onNotify?.(
-          `Lançado em ${MONTHS[place.month - 1]}/${place.year}, ${
-            card ? 'pelo mês da fatura do cartão' : 'pelo mês da data escolhida'
-          }.`,
-        )
-      }
-      await onAddTransaction({
-        year: place.year,
-        month: place.month,
-        description: desc.trim() || 'Sem descrição',
-        amount: v,
-        occurred_on: date,
-        paid,
-        due_date: due || null,
-        method: method || null,
-        category: category || null,
-        bank: bankValue,
-        note: note.trim() || null,
-        card_id: card?.id ?? null,
-        debit_account_id: debitAccount && debit ? debitAccount.id : null,
-        recurring_id: recurringId,
-        split: splitNames,
-        items: rowsToItems(itemRows),
-      })
+      setDesc('')
+      setAmount('')
+      setDue('')
+      setMethod('')
+      setCategory('')
+      setBank('')
+      setCardId('')
+      setDebit(true)
+      setNote('')
+      setSplitRows([])
+      setItemRows([])
+      setPaidState(true)
+      setInstallments(false)
+      setRepeat('none')
+      setCount(2)
+    } finally {
+      setBusy(false)
     }
-    setDesc('')
-    setAmount('')
-    setDue('')
-    setMethod('')
-    setCategory('')
-    setBank('')
-    setCardId('')
-    setDebit(true)
-    setNote('')
-    setSplitRows([])
-    setItemRows([])
-    setPaidState(true)
-    setInstallments(false)
-    setRepeat('none')
-    setCount(2)
-    setBusy(false)
   }
 
   const positive = summary.remaining >= 0
@@ -1634,30 +1637,33 @@ function TransactionEditRow({
     const v = parseAmount(amount)
     if (v <= 0 || !description.trim()) return
     setBusy(true)
-    const usesCard = method === 'cartao' && card
-    await onSave({
-      description: description.trim(),
-      amount: v,
-      occurred_on: occurredOn,
-      due_date: dueDate || null,
-      method: method || null,
-      category: category || null,
-      bank: usesCard ? card.bank || card.name : bank.trim() || null,
-      note: note.trim() || null,
-      paid,
-      card_id: usesCard ? card.id : null,
-      debit_account_id: debitAccount && debit ? debitAccount.id : null,
-      // sem cartão, mudar a data pra outro mês leva o lançamento pra esse mês
-      ...(occurredOn && occurredOn !== tx.occurred_on.slice(0, 10)
-        ? usesCard
-          ? (() => {
-              const st = cardStatementMonth(card, occurredOn)
-              return { year: st.year, month: st.month }
-            })()
-          : { year: Number(occurredOn.slice(0, 4)), month: Number(occurredOn.slice(5, 7)) }
-        : {}),
-    }, tx.group_id ? scope : 'one')
-    setBusy(false)
+    try {
+      const usesCard = method === 'cartao' && card
+      await onSave({
+        description: description.trim(),
+        amount: v,
+        occurred_on: occurredOn,
+        due_date: dueDate || null,
+        method: method || null,
+        category: category || null,
+        bank: usesCard ? card.bank || card.name : bank.trim() || null,
+        note: note.trim() || null,
+        paid,
+        card_id: usesCard ? card.id : null,
+        debit_account_id: debitAccount && debit ? debitAccount.id : null,
+        // sem cartão, mudar a data pra outro mês leva o lançamento pra esse mês
+        ...(occurredOn && occurredOn !== tx.occurred_on.slice(0, 10)
+          ? usesCard
+            ? (() => {
+                const st = cardStatementMonth(card, occurredOn)
+                return { year: st.year, month: st.month }
+              })()
+            : { year: Number(occurredOn.slice(0, 4)), month: Number(occurredOn.slice(5, 7)) }
+          : {}),
+      }, tx.group_id ? scope : 'one')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -1871,26 +1877,29 @@ function FixedEditRow({
     e.preventDefault()
     if (!name.trim()) return
     setBusy(true)
-    const [sy, sm] = start ? start.split('-').map(Number) : [null, null]
-    const [ey, em] = end ? end.split('-').map(Number) : [null, null]
-    const newAmount = parseAmount(amount)
-    const newDueDay = parseDueDay(dueDay)
-    await onSave({
-      // só manda quando mudou
-      ...(newDueDay !== (fixed.due_day ?? null) ? { due_day: newDueDay } : {}),
-      name: name.trim(),
-      category: category || null,
-      method: method || null,
-      bank: card ? card.bank || card.name : bank.trim() || null,
-      card_id: card?.id ?? null,
-      account_id: method === 'cartao' ? null : accountId || null,
-      note: note.trim() || null,
-      start_year: sy,
-      start_month: sm,
-      end_year: ey,
-      end_month: em,
-    }, newAmount !== Number(fixed.amount) ? { amount: newAmount, scope } : undefined)
-    setBusy(false)
+    try {
+      const [sy, sm] = start ? start.split('-').map(Number) : [null, null]
+      const [ey, em] = end ? end.split('-').map(Number) : [null, null]
+      const newAmount = parseAmount(amount)
+      const newDueDay = parseDueDay(dueDay)
+      await onSave({
+        // só manda quando mudou
+        ...(newDueDay !== (fixed.due_day ?? null) ? { due_day: newDueDay } : {}),
+        name: name.trim(),
+        category: category || null,
+        method: method || null,
+        bank: card ? card.bank || card.name : bank.trim() || null,
+        card_id: card?.id ?? null,
+        account_id: method === 'cartao' ? null : accountId || null,
+        note: note.trim() || null,
+        start_year: sy,
+        start_month: sm,
+        end_year: ey,
+        end_month: em,
+      }, newAmount !== Number(fixed.amount) ? { amount: newAmount, scope } : undefined)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

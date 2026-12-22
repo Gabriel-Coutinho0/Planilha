@@ -31,22 +31,25 @@ export default function IncomeTemplatesPanel({ templates, accounts, onAdd, onUpd
     e.preventDefault()
     if (!name.trim()) return
     setBusy(true)
-    const d = Math.floor(Number(day))
-    const [sy, sm] = fromMonthInput(start)
-    await onAdd({
-      name: name.trim(),
-      amount: parseAmount(amount),
-      day: d >= 1 && d <= 31 ? d : null,
-      account_id: account || null,
-      active: true,
-      start_year: sy,
-      start_month: sm,
-    })
-    setName('')
-    setAmount('')
-    setDay('')
-    setStart('')
-    setBusy(false)
+    try {
+      const d = Math.floor(Number(day))
+      const [sy, sm] = fromMonthInput(start)
+      await onAdd({
+        name: name.trim(),
+        amount: parseAmount(amount),
+        day: d >= 1 && d <= 31 ? d : null,
+        account_id: account || null,
+        active: true,
+        start_year: sy,
+        start_month: sm,
+      })
+      setName('')
+      setAmount('')
+      setDay('')
+      setStart('')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

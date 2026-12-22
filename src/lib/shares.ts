@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoId, demoStore } from './demoStore'
 import type { Transaction, TxShare } from '../types'
@@ -53,11 +54,15 @@ async function syncShareMovement(userId: string, s: TxShare): Promise<void> {
 
 export async function loadShares(userId: string): Promise<TxShare[]> {
   if (DEMO) return [...demoStore.shares]
-  const { data, error } = await supabase
-    .from('transaction_shares')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at')
+  const { data, error } = await fetchAll((from, to) =>
+    supabase
+      .from('transaction_shares')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at')
+      .order('id')
+      .range(from, to),
+  )
   if (error) throw error
   return (data ?? []) as TxShare[]
 }
@@ -195,11 +200,15 @@ export async function removeLoanShare(userId: string, share: TxShare): Promise<v
 /** Todas as parcelas do mesmo parcelamento (de qualquer ano). */
 export async function groupTransactions(userId: string, groupId: string): Promise<Transaction[]> {
   if (DEMO) return demoStore.transactions.filter((t) => t.group_id === groupId)
-  const { data, error } = await supabase
-    .from('transactions')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('group_id', groupId)
+  const { data, error } = await fetchAll((from, to) =>
+    supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('group_id', groupId)
+      .order('id')
+      .range(from, to),
+  )
   if (error) throw error
   return (data ?? []) as Transaction[]
 }

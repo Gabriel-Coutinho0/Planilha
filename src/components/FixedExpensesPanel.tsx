@@ -107,30 +107,33 @@ export default function FixedExpensesPanel({
     const v = parseAmount(amount)
     if (!n) return
     setBusy(true)
-    const start = fromMonthInput(startInput)
-    const card = method === 'cartao' ? cards.find((c) => c.id === cardId) : undefined
-    await onAdd(n, v, {
-      category: category || null,
-      method: method || null,
-      bank: card ? card.bank || card.name : bank.trim() || null,
-      cardId: card?.id ?? null,
-      accountId: method === 'cartao' ? null : accountId || null,
-      note: note.trim() || null,
-      startYear: start.year,
-      startMonth: start.month,
-      dueDay: method === 'cartao' ? null : parseDueDay(dueDay),
-    })
-    setName('')
-    setAmount('')
-    setCategory('')
-    setMethod('')
-    setBank('')
-    setCardId('')
-    setAccountId('')
-    setNote('')
-    setStartInput('')
-    setDueDay('')
-    setBusy(false)
+    try {
+      const start = fromMonthInput(startInput)
+      const card = method === 'cartao' ? cards.find((c) => c.id === cardId) : undefined
+      await onAdd(n, v, {
+        category: category || null,
+        method: method || null,
+        bank: card ? card.bank || card.name : bank.trim() || null,
+        cardId: card?.id ?? null,
+        accountId: method === 'cartao' ? null : accountId || null,
+        note: note.trim() || null,
+        startYear: start.year,
+        startMonth: start.month,
+        dueDay: method === 'cartao' ? null : parseDueDay(dueDay),
+      })
+      setName('')
+      setAmount('')
+      setCategory('')
+      setMethod('')
+      setBank('')
+      setCardId('')
+      setAccountId('')
+      setNote('')
+      setStartInput('')
+      setDueDay('')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

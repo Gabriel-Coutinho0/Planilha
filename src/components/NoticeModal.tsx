@@ -22,9 +22,12 @@ export default function NoticeModal({ onClose, onAdd }: Props) {
     const v = text.trim()
     if (!v) return
     setBusy(true)
-    await onAdd(v)
-    setBusy(false)
-    onClose()
+    try {
+      await onAdd(v)
+      onClose()
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

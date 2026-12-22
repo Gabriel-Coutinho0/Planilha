@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoStore } from './demoStore'
 import type { IncomeRow, UnpaidTx } from './cashflow'
@@ -58,11 +59,15 @@ export function useCashflowSources(userId: string, refreshKeys: unknown[]): Cash
         return
       }
       const [tx, inc, st] = await Promise.all([
-        supabase
-          .from('transactions')
-          .select('year, month, amount, due_date, card_id')
-          .eq('user_id', userId)
-          .eq('paid', false),
+        fetchAll((from, to) =>
+          supabase
+            .from('transactions')
+            .select('year, month, amount, due_date, card_id')
+            .eq('user_id', userId)
+            .eq('paid', false)
+            .order('id')
+            .range(from, to),
+        ),
         supabase
           .from('extra_incomes')
           .select('year, month, amount, received, template_id, account_id')
