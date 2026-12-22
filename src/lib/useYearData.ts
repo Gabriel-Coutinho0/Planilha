@@ -3,16 +3,16 @@ import { supabase } from './supabase'
 import { DEMO } from './demo'
 import { demoId, demoStore } from './demoStore'
 import { MONTHS_SHORT } from './format'
-import { fixedAt, fixedForMonth } from './fixedExpense'
+import { fixedAt } from './fixedExpense'
 import { changeFixedAmount, clearFixedChanges, loadFixedChanges, withChanges, type AmountScope } from './fixedChanges'
 import { syncTxMovement } from './txMovement'
 import { syncIncomeMovement } from './incomeMovement'
 import { resyncFixedMovementAmount, syncFixedMovement } from './fixedMovement'
-import { templateAppliesToMonth } from './incomes'
 import { applySplit, clearSharesForTx, groupTransactions, rescaleShares } from './shares'
 import { clearFixedShares } from './fixedShares'
 import { saveItems } from './items'
-import { fixedSpent, spent as spentOf } from './split'
+import { buildSummaries } from './summary'
+import { buildInstallmentRows } from './installments'
 import type {
   ExtraIncome,
   FixedExpense,
@@ -228,63 +228,6 @@ function shiftDate(iso: string, toY: number, toM: number) {
   return `${toY}-${pad(toM)}-${pad(Math.min(day, last))}`
 }
 
-/** Gera uma linha de transacao para cada parcela, avancando o mes (e o ano). */
-function buildInstallmentRows(
-  userId: string,
-  p: {
-    description: string
-    count: number
-    amount: number
-    startYear: number
-    startMonth: number
-    day: number
-    due?: { offset: number; day: number }
-    method?: PaymentMethod | null
-    category?: string | null
-    bank?: string | null
-    note?: string | null
-    cardId?: string | null
-  },
-) {
-  const groupId = crypto.randomUUID()
-  const rows: Array<Omit<Transaction, 'id' | 'created_at'>> = []
-  for (let i = 0; i < p.count; i++) {
-    const offset = p.startMonth - 1 + i
-    const y = p.startYear + Math.floor(offset / 12)
-    const m = (offset % 12) + 1
-    const lastDay = new Date(y, m, 0).getDate()
-    const d = Math.min(Math.max(1, p.day), lastDay)
-    const date = `${y}-${pad(m)}-${pad(d)}`
-    let dueDate = date
-    if (p.due) {
-      const dOff = m - 1 + p.due.offset
-      const dy = y + Math.floor(dOff / 12)
-      const dm = (dOff % 12) + 1
-      dueDate = `${dy}-${pad(dm)}-${pad(Math.min(p.due.day, new Date(dy, dm, 0).getDate()))}`
-    }
-    rows.push({
-      user_id: userId,
-      year: y,
-      month: m,
-      description: `${p.description} (${i + 1}/${p.count})`,
-      amount: p.amount,
-      occurred_on: date,
-      paid: false,
-      paid_on: null,
-      due_date: dueDate,
-      method: p.method ?? null,
-      category: p.category ?? null,
-      bank: p.bank ?? null,
-      note: p.note ?? null,
-      group_id: groupId,
-      card_id: p.cardId ?? null,
-      debit_account_id: null,
-      recurring_id: null,
-    })
-  }
-  return rows
-}
-
 export function useYearData(userId: string, year: number): YearData {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -371,64 +314,10 @@ export function useYearData(userId: string, year: number): YearData {
 
   const usingTemplates = incomeTemplates.some((t) => t.active)
 
-  const summaries = useMemo<MonthSummary[]>(() => {
-    const now = new Date()
-    // Gasto fixo só conta como "a pagar" no mês corrente e nos anteriores.
-    const fixedThrough =
-      year < now.getFullYear() ? 12 : year > now.getFullYear() ? 0 : now.getMonth() + 1
-    return Array.from({ length: 12 }, (_, i) => {
-      const month = i + 1
-      const monthFixed = fixedForMonth(fixedExpenses, year, month)
-      const fixedMonthly = monthFixed.reduce((s, f) => s + fixedSpent(f), 0)
-      const override = salaries.find((s) => s.month === month)
-      // com receitas fixas cadastradas, o salário padrão deixa de contar sozinho
-      const baseSalary = usingTemplates ? 0 : override ? Number(override.salary) : defaultSalary
-      const monthIncomes = extraIncomes.filter((i) => i.month === month)
-      const extra = monthIncomes.reduce((s, i) => s + Number(i.amount), 0)
-      const virtualPending = incomeTemplates
-        .filter(
-          (t) =>
-            templateAppliesToMonth(t, year, month) && !monthIncomes.some((i) => i.template_id === t.id),
-        )
-        .reduce((s, t) => s + Number(t.amount), 0)
-      const incomeReceived =
-        baseSalary +
-        monthIncomes.filter((i) => i.received).reduce((s, i) => s + Number(i.amount), 0)
-      const salary = baseSalary + extra + virtualPending
-      const monthTx = transactions.filter((t) => t.month === month)
-      const variableTotal = monthTx.reduce((s, t) => s + spentOf(t), 0)
-      const pendingTx = monthTx.filter((t) => !t.paid)
-      const pendingFixed =
-        month <= fixedThrough ? monthFixed.filter((f) => !isFixedPaid(f.id, month)) : []
-      const spent = fixedMonthly + variableTotal
-      return {
-        month,
-        salary,
-        baseSalary,
-        extra,
-        incomeReceived,
-        incomePending: salary - incomeReceived,
-        fixedTotal: fixedMonthly,
-        variableTotal,
-        spent,
-        remaining: salary - spent,
-        pendingTotal:
-          pendingTx.reduce((s, t) => s + Number(t.amount), 0) +
-          pendingFixed.reduce((s, f) => s + Number(f.amount), 0),
-        pendingCount: pendingTx.length + pendingFixed.length,
-      }
-    })
-  }, [
-    fixedExpenses,
-    salaries,
-    transactions,
-    extraIncomes,
-    incomeTemplates,
-    usingTemplates,
-    defaultSalary,
-    isFixedPaid,
-    year,
-  ])
+  const summaries = useMemo<MonthSummary[]>(
+    () => buildSummaries({ year, fixedExpenses, salaries, transactions, extraIncomes, incomeTemplates, usingTemplates, defaultSalary, isFixedPaid }),
+    [year, fixedExpenses, salaries, transactions, extraIncomes, incomeTemplates, usingTemplates, defaultSalary, isFixedPaid],
+  )
 
   const annual = useMemo(() => {
     const salary = summaries.reduce((s, m) => s + m.salary, 0)
