@@ -94,6 +94,7 @@ import NewSavingsAccountModal from './NewSavingsAccountModal'
 import SavingsDetailModal from './SavingsDetailModal'
 import PatrimonyCard from './PatrimonyCard'
 import UpcomingBills from './UpcomingBills'
+import QuickAdd from './QuickAdd'
 import InsightsExtras from './InsightsExtras'
 import InstallmentsEndCard from './InstallmentsEndCard'
 import NoticeModal from './NoticeModal'
@@ -194,13 +195,14 @@ export default function Dashboard() {
   ])
   const rules = useRules(DEMO ? 'demo' : user!.id)
   const plans = useInstallments(DEMO ? 'demo' : user!.id, [data.transactions])
-  // atalho "Novo lançamento" do celular (/?novo=1): abre no mês atual com o campo em foco
-  const [focusForm] = useState(
+  // atalho "Lançar gasto" do celular (/?novo=1): abre a tela de lançamento rápido
+  const [quickOpen, setQuickOpen] = useState(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('novo'),
   )
   useEffect(() => {
-    if (focusForm) window.history.replaceState(null, '', window.location.pathname)
-  }, [focusForm])
+    if (new URLSearchParams(window.location.search).has('novo'))
+      window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [])
   const [newSavingsOpen, setNewSavingsOpen] = useState(false)
   const [openSavingsAccountId, setOpenSavingsAccountId] = useState<string | null>(null)
   const openSavingsAccount = openSavingsAccountId
@@ -973,7 +975,6 @@ export default function Dashboard() {
             onChangeFixedAmount={(id, amount, scope) => changeFixedAmount(id, amount, year, month, scope)}
             rules={rules.rules}
             onSaveRule={rules.save}
-            autoFocusForm={focusForm}
             onAddRecurring={recurring.add}
             onNotify={(message) => showToast(message)}
             usingIncomeTemplates={data.usingIncomeTemplates}
@@ -1458,6 +1459,16 @@ export default function Dashboard() {
       </div>
 
       <BottomNav view={view} onChange={changeView} badges={navBadges} actions={navActions} />
+
+      {quickOpen && (
+        <QuickAdd
+          cards={cards.cards}
+          accounts={savings.accounts}
+          rules={rules.rules}
+          onAdd={data.addTransaction}
+          onClose={() => setQuickOpen(false)}
+        />
+      )}
 
       {noticeOpen && (
         <NoticeModal onClose={() => setNoticeOpen(false)} onAdd={notices.addNotice} />
