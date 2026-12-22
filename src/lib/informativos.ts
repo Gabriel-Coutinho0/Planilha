@@ -1,7 +1,7 @@
 import type { FixedExpense, SavingsAccount, SavingsMovement, Transaction } from '../types'
 import type { Invoice } from './invoices'
 import type { CommittedRow } from './useCommitments'
-import { fixedForMonth } from './fixedExpense'
+import { fixedDueDate, fixedForMonth } from './fixedExpense'
 import { fixedSpent, spent } from './split'
 import { MONTHS, MONTHS_SHORT } from './format'
 import { estimatedBalance } from './yield'
@@ -33,6 +33,8 @@ export function upcomingDue(
   invoices: Invoice[],
   today: string,
   days = 7,
+  fixed: FixedExpense[] = [],
+  isFixedPaid: (id: string, year: number, month: number) => boolean = () => false,
 ): UpcomingItem[] {
   const limit = iso(new Date(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10) + days))
   const out: UpcomingItem[] = []
@@ -46,6 +48,17 @@ export function upcomingDue(
     const d = inv.dueDate.slice(0, 10)
     if (d < today || d > limit) continue
     out.push({ key: inv.key, kind: 'fatura', label: `Fatura ${inv.card.name}`, amount: inv.total, date: d, inDays: dayDiff(today, d) })
+  }
+  // gastos fixos com dia de vencimento: este mês e o próximo (a janela pode virar o mês)
+  for (let i = 0; i < 2; i++) {
+    const m = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + i, 1)
+    const y = m.getFullYear()
+    const month = m.getMonth() + 1
+    for (const f of fixedForMonth(fixed, y, month)) {
+      const d = fixedDueDate(f, y, month)
+      if (!d || d < today || d > limit || isFixedPaid(f.id, y, month)) continue
+      out.push({ key: `fixed:${f.id}:${y}-${month}`, kind: 'conta', label: f.name, amount: Number(f.amount), date: d, inDays: dayDiff(today, d) })
+    }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount)
 }

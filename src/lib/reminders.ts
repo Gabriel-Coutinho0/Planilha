@@ -1,5 +1,12 @@
 import { useEffect } from 'react'
 import type { Transaction } from '../types'
+
+/** Gasto fixo com vencimento, ainda não pago. */
+export interface DueBill {
+  name: string
+  amount: number
+  date: string
+}
 import type { Invoice } from './invoices'
 import { formatBRL, todayISO } from './format'
 
@@ -47,7 +54,12 @@ function addDays(iso: string, n: number): string {
 }
 
 /** Mensagens de lembrete: contas e faturas que vencem amanhã/hoje, e atrasadas. */
-export function buildReminders(transactions: Transaction[], invoices: Invoice[], today: string): string[] {
+export function buildReminders(
+  transactions: Transaction[],
+  invoices: Invoice[],
+  today: string,
+  fixed: DueBill[] = [],
+): string[] {
   const tomorrow = addDays(today, 1)
   const bills = transactions.filter((t) => !t.paid && t.due_date && !t.card_id)
   const out: string[] = []
@@ -65,14 +77,17 @@ export function buildReminders(transactions: Transaction[], invoices: Invoice[],
     list.map((i) => ({ name: `fatura ${i.card.name}`, amount: i.total }))
 
   line('Vence amanhã', [
+    ...fixed.filter((f) => f.date === tomorrow),
     ...asItems(bills.filter((t) => t.due_date!.slice(0, 10) === tomorrow)),
     ...invItems(invoices.filter((i) => i.dueDate === tomorrow)),
   ])
   line('Vence hoje', [
+    ...fixed.filter((f) => f.date === today),
     ...asItems(bills.filter((t) => t.due_date!.slice(0, 10) === today)),
     ...invItems(invoices.filter((i) => i.dueDate === today)),
   ])
   line('Atrasada', [
+    ...fixed.filter((f) => f.date < today),
     ...asItems(bills.filter((t) => t.due_date!.slice(0, 10) < today)),
     ...invItems(invoices.filter((i) => i.dueDate < today)),
   ])
@@ -97,12 +112,17 @@ async function notify(title: string, body: string) {
  * atrasado. Funciona com o app aberto ou instalado em segundo plano; sem servidor de push
  * o navegador não acorda o app fechado.
  */
-export function useDueReminders(enabled: boolean, transactions: Transaction[], invoices: Invoice[]) {
+export function useDueReminders(
+  enabled: boolean,
+  transactions: Transaction[],
+  invoices: Invoice[],
+  fixed: DueBill[],
+) {
   useEffect(() => {
     if (!enabled || !remindersEnabled()) return
     function check() {
       const today = todayISO()
-      const lines = buildReminders(transactions, invoices, today)
+      const lines = buildReminders(transactions, invoices, today, fixed)
       if (lines.length === 0) return
       const signature = `${today}|${lines.join('|')}`
       try {
@@ -121,5 +141,5 @@ export function useDueReminders(enabled: boolean, transactions: Transaction[], i
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, transactions, invoices])
+  }, [enabled, transactions, invoices, fixed])
 }

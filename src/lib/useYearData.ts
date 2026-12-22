@@ -84,6 +84,7 @@ interface YearData {
       startMonth?: number | null
       cardId?: string | null
       accountId?: string | null
+      dueDay?: number | null
     },
   ) => Promise<void>
   /** Muda o valor do gasto fixo: só num mês, deste mês em diante, ou em todos (sem mexer nos anteriores nos dois primeiros). */
@@ -106,6 +107,7 @@ interface YearData {
         | 'end_month'
         | 'card_id'
         | 'account_id'
+        | 'due_day'
         | 'my_amount'
       >
     >,
@@ -604,6 +606,8 @@ export function useYearData(userId: string, year: number): YearData {
         start_month: extra?.startMonth ?? null,
         card_id: extra?.cardId ?? null,
         account_id: extra?.cardId ? null : (extra?.accountId ?? null),
+        // só vai quando preenchido: cadastrar sem dia continua funcionando antes de rodar o schema.sql
+        ...(extra?.dueDay ? { due_day: extra.dueDay } : {}),
       }
       if (DEMO) {
         demoStore.fixedExpenses.push({

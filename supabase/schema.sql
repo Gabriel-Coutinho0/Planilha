@@ -34,6 +34,8 @@ alter table public.fixed_expenses add column if not exists start_month int check
 -- Ultimo mes em que o gasto fixo vale (cancelado a partir do mes seguinte); null = sem fim
 alter table public.fixed_expenses add column if not exists end_year int;
 alter table public.fixed_expenses add column if not exists end_month int check (end_month between 1 and 12);
+-- Dia do mes em que o boleto/conta vence (null = sem dia definido); meses curtos usam o ultimo dia
+alter table public.fixed_expenses add column if not exists due_day int check (due_day between 1 and 31);
 
 -- ---------- Salario por mes (sobrescreve o padrao quando existe) ----------
 create table if not exists public.monthly_salary (

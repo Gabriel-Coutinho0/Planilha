@@ -4,6 +4,7 @@ import AmountScopeOptions from './AmountScopeOptions'
 import type { AmountScope } from '../lib/fixedChanges'
 import type { Card, FixedExpense, FixedShare, PaymentMethod, SavingsAccount } from '../types'
 import { fixedSpent } from '../lib/split'
+import { parseDueDay } from '../lib/fixedExpense'
 import { findDebitAccount } from '../lib/cards'
 import { METHOD_LABEL } from '../types'
 import { formatBRL, parseAmount } from '../lib/format'
@@ -26,6 +27,7 @@ interface FixedExtra {
   startMonth?: number | null
   cardId?: string | null
   accountId?: string | null
+  dueDay?: number | null
 }
 
 interface Props {
@@ -39,7 +41,7 @@ interface Props {
     patch: Partial<
       Pick<
         FixedExpense,
-        'name' | 'active' | 'category' | 'method' | 'bank' | 'note' | 'start_year' | 'start_month' | 'end_year' | 'end_month' | 'card_id' | 'account_id'
+        'name' | 'active' | 'category' | 'method' | 'bank' | 'note' | 'start_year' | 'start_month' | 'end_year' | 'end_month' | 'card_id' | 'account_id' | 'due_day'
       >
     >,
   ) => Promise<void>
@@ -99,6 +101,7 @@ export default function FixedExpensesPanel({
   const [accountId, setAccountId] = useState('')
   const [note, setNote] = useState('')
   const [startInput, setStartInput] = useState('')
+  const [dueDay, setDueDay] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<{ id: string; name: string; amount: number } | null>(null)
   const [scope, setScope] = useState<AmountScope>('from')
@@ -122,6 +125,7 @@ export default function FixedExpensesPanel({
       note: note.trim() || null,
       startYear: start.year,
       startMonth: start.month,
+      dueDay: method === 'cartao' ? null : parseDueDay(dueDay),
     })
     setName('')
     setAmount('')
@@ -132,6 +136,7 @@ export default function FixedExpensesPanel({
     setAccountId('')
     setNote('')
     setStartInput('')
+    setDueDay('')
     setBusy(false)
   }
 
@@ -184,6 +189,22 @@ export default function FixedExpensesPanel({
                 <NoteText note={it.note} onSave={(v) => void onUpdate(it.id, { note: v || null })} />
               </div>
               <div className="flex flex-wrap items-center gap-2 pl-6 text-[11px] text-slate-400">
+                {it.method !== 'cartao' && !it.card_id && (
+                  <label className="flex items-center gap-1" title="Dia do mês em que vence. Vazio = sem dia definido.">
+                    vence dia
+                    <input
+                      className="input w-14 py-1 text-[11px]"
+                      inputMode="numeric"
+                      placeholder="—"
+                      defaultValue={it.due_day ?? ''}
+                      onBlur={(e) => {
+                        const v = parseDueDay(e.target.value)
+                        if (v !== (it.due_day ?? null)) void onUpdate(it.id, { due_day: v })
+                        else e.target.value = String(it.due_day ?? '')
+                      }}
+                    />
+                  </label>
+                )}
                 <label className="flex items-center gap-1">
                   começa em
                   <input
@@ -424,6 +445,18 @@ export default function FixedExpensesPanel({
             onChange={(e) => setStartInput(e.target.value)}
           />
         </label>
+        {method !== 'cartao' && (
+          <label className="flex basis-full items-center gap-1.5 text-[11px] text-slate-400 sm:basis-auto">
+            vence todo dia
+            <input
+              className="input w-16 py-1.5"
+              inputMode="numeric"
+              placeholder="—"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+            />
+          </label>
+        )}
         <p className="basis-full text-[10px] text-slate-500">
           Deixe em branco pra um gasto sem início definido (vale desde já).
         </p>

@@ -25,7 +25,7 @@ import {
 } from '../lib/informativos'
 import { useRules } from '../lib/useRules'
 import { useInstallments } from '../lib/useInstallments'
-import { fixedAppliesToMonth, fixedAt, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
+import { fixedAppliesToMonth, fixedAt, fixedDueDate, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
 import { refreshChangeMyAmounts, type AmountScope } from '../lib/fixedChanges'
 import { buildInvoices, invoiceMonthKey, type Invoice } from '../lib/invoices'
 import {
@@ -177,7 +177,23 @@ export default function Dashboard() {
       })
       .reverse()
   }, [cards.cards, cards.paidFixedList, data.transactions, invoiceYM, allInvoices])
-  useDueReminders(remindersOn, data.transactions, invoices)
+  // gastos fixos com dia de vencimento ainda não pagos (atrasados, deste mês e do próximo), para os lembretes
+  const fixedBills = useMemo(() => {
+    const now = new Date()
+    if (year !== now.getFullYear()) return []
+    const out: { name: string; amount: number; date: string }[] = []
+    for (let m = 1; m <= Math.min(12, now.getMonth() + 2); m++) {
+      for (const f of fixedForMonth(data.fixedExpenses, year, m)) {
+        const date = fixedDueDate(f, year, m)
+        if (!date || data.isFixedPaid(f.id, m)) continue
+        if (m <= now.getMonth() && !isFixedLate(f, year, m)) continue
+        out.push({ name: f.name, amount: Number(f.amount), date })
+      }
+    }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, data.fixedExpenses, data.fixedStatus])
+  useDueReminders(remindersOn, data.transactions, invoices, fixedBills)
   const misplaced = useMemo(
     () => findMisplaced(cards.pendingTx, cards.cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -381,7 +397,7 @@ export default function Dashboard() {
   const overdueFixed =
     year === thisYear
       ? data.fixedExpenses.flatMap((f) =>
-          Array.from({ length: thisMonth - 1 }, (_, i) => i + 1)
+          Array.from({ length: thisMonth }, (_, i) => i + 1)
             .filter((m) => fixedAppliesToMonth(f, year, m) && isFixedLate(f, year, m) && !data.isFixedPaid(f.id, m))
             .map((m) => fixedAt(f, year, m)),
         )
@@ -798,8 +814,17 @@ export default function Dashboard() {
     [year, month, data.summaries, data.transactions, data.fixedExpenses, budgets.budgets, data.lowBalanceAlert, cards.cards, cards.pendingTx, cards.pendingFixed, overdueCount, overdueTotal, commitments, parentOf],
   )
   const upcoming = useMemo(
-    () => upcomingDue(year === thisYear ? data.transactions : [], invoices, todayISO(), 7),
-    [year, thisYear, data.transactions, invoices],
+    () =>
+      upcomingDue(
+        year === thisYear ? data.transactions : [],
+        invoices,
+        todayISO(),
+        7,
+        year === thisYear ? data.fixedExpenses : [],
+        (id, y, m) => y === year && data.isFixedPaid(id, m),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [year, thisYear, data.transactions, invoices, data.fixedExpenses, data.fixedStatus],
   )
   const patrimonyPoints = useMemo(
     () => patrimonyHistory(savings.accounts, savings.movements, savings.cdiRate, new Date()),
