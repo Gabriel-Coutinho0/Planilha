@@ -25,10 +25,36 @@ export function fixedCreatedKey(f: FixedExpense): number {
   return Number(f.created_at.slice(0, 4)) * 12 + Number(f.created_at.slice(5, 7))
 }
 
-/** Mês já passado e, desde que o gasto fixo existe, sem pagamento: está atrasado. */
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Dia digitado no formulário: 1 a 31, ou null. */
+export function parseDueDay(input: string): number | null {
+  const n = Number(input.trim())
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null
+}
+
+/**
+ * Data em que o gasto fixo vence num mês (YYYY-MM-DD), ou null se ele não tem dia de vencimento ou é
+ * cobrado no cartão (aí quem vence é a fatura). Dia 31 em mês curto vira o último dia.
+ */
+export function fixedDueDate(f: FixedExpense, year: number, month: number): string | null {
+  if (!f.due_day || f.card_id || f.method === 'cartao') return null
+  const day = Math.min(f.due_day, new Date(year, month, 0).getDate())
+  return `${year}-${pad(month)}-${pad(day)}`
+}
+
+/**
+ * Sem pagamento e já vencido: mês passado desde que o gasto fixo existe, ou o mês atual depois do dia do
+ * vencimento (só se o vencimento veio depois do cadastro).
+ */
 export function isFixedLate(f: FixedExpense, year: number, month: number, now = new Date()): boolean {
   const k = year * 12 + month
-  return k < now.getFullYear() * 12 + now.getMonth() + 1 && k >= fixedCreatedKey(f)
+  const nowKey = now.getFullYear() * 12 + now.getMonth() + 1
+  if (k < fixedCreatedKey(f) || k > nowKey) return false
+  if (k < nowKey) return true
+  const due = fixedDueDate(f, year, month)
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return due != null && due < today && due >= f.created_at.slice(0, 10)
 }
 
 /** O gasto fixo com o valor (e a minha parte) que valem num mês, considerando os reajustes. */

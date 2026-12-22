@@ -13,6 +13,7 @@ import { useNotices } from '../lib/useNotices'
 import { useCards } from '../lib/useCards'
 import { useBudgets } from '../lib/useBudgets'
 import { useRecurring } from '../lib/useRecurring'
+import { useCollapsed } from '../lib/useCollapsed'
 import { useCommitments } from '../lib/useCommitments'
 import {
   categoryTrends,
@@ -25,7 +26,7 @@ import {
 } from '../lib/informativos'
 import { useRules } from '../lib/useRules'
 import { useInstallments } from '../lib/useInstallments'
-import { fixedAppliesToMonth, fixedAt, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
+import { fixedAppliesToMonth, fixedAt, fixedDueDate, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
 import { refreshChangeMyAmounts, type AmountScope } from '../lib/fixedChanges'
 import { buildInvoices, invoiceMonthKey, type Invoice } from '../lib/invoices'
 import {
@@ -93,7 +94,7 @@ import TransferModal from './TransferModal'
 import NewSavingsAccountModal from './NewSavingsAccountModal'
 import SavingsDetailModal from './SavingsDetailModal'
 import PatrimonyCard from './PatrimonyCard'
-import UpcomingBills from './UpcomingBills'
+import QuickSummary from './QuickSummary'
 import QuickAdd from './QuickAdd'
 import InsightsExtras from './InsightsExtras'
 import InstallmentsEndCard from './InstallmentsEndCard'
@@ -141,6 +142,7 @@ export default function Dashboard() {
   }, [view, year, month])
   const shares = useShares(DEMO ? 'demo' : user!.id, data.transactions, data.fixedExpenses, sharesUpToKey)
   const [monthAccountsOpen, setMonthAccountsOpen] = useState(false)
+  const [balanceOpen, toggleBalance] = useCollapsed('mes-saldo', false)
   const debts = useDebts(DEMO ? 'demo' : user!.id)
   const txItems = useItems(DEMO ? 'demo' : user!.id, [data.transactions])
   const [settlePerson, setSettlePerson] = useState<string | null>(null)
@@ -177,7 +179,23 @@ export default function Dashboard() {
       })
       .reverse()
   }, [cards.cards, cards.paidFixedList, data.transactions, invoiceYM, allInvoices])
-  useDueReminders(remindersOn, data.transactions, invoices)
+  // gastos fixos com dia de vencimento ainda não pagos (atrasados, deste mês e do próximo), para os lembretes
+  const fixedBills = useMemo(() => {
+    const now = new Date()
+    if (year !== now.getFullYear()) return []
+    const out: { name: string; amount: number; date: string }[] = []
+    for (let m = 1; m <= Math.min(12, now.getMonth() + 2); m++) {
+      for (const f of fixedForMonth(data.fixedExpenses, year, m)) {
+        const date = fixedDueDate(f, year, m)
+        if (!date || data.isFixedPaid(f.id, m)) continue
+        if (m <= now.getMonth() && !isFixedLate(f, year, m)) continue
+        out.push({ name: f.name, amount: Number(f.amount), date })
+      }
+    }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, data.fixedExpenses, data.fixedStatus])
+  useDueReminders(remindersOn, data.transactions, invoices, fixedBills)
   const misplaced = useMemo(
     () => findMisplaced(cards.pendingTx, cards.cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -381,7 +399,7 @@ export default function Dashboard() {
   const overdueFixed =
     year === thisYear
       ? data.fixedExpenses.flatMap((f) =>
-          Array.from({ length: thisMonth - 1 }, (_, i) => i + 1)
+          Array.from({ length: thisMonth }, (_, i) => i + 1)
             .filter((m) => fixedAppliesToMonth(f, year, m) && isFixedLate(f, year, m) && !data.isFixedPaid(f.id, m))
             .map((m) => fixedAt(f, year, m)),
         )
@@ -798,8 +816,17 @@ export default function Dashboard() {
     [year, month, data.summaries, data.transactions, data.fixedExpenses, budgets.budgets, data.lowBalanceAlert, cards.cards, cards.pendingTx, cards.pendingFixed, overdueCount, overdueTotal, commitments, parentOf],
   )
   const upcoming = useMemo(
-    () => upcomingDue(year === thisYear ? data.transactions : [], invoices, todayISO(), 7),
-    [year, thisYear, data.transactions, invoices],
+    () =>
+      upcomingDue(
+        year === thisYear ? data.transactions : [],
+        invoices,
+        todayISO(),
+        7,
+        year === thisYear ? data.fixedExpenses : [],
+        (id, y, m) => y === year && data.isFixedPaid(id, m),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [year, thisYear, data.transactions, invoices, data.fixedExpenses, data.fixedStatus],
   )
   const patrimonyPoints = useMemo(
     () => patrimonyHistory(savings.accounts, savings.movements, savings.cdiRate, new Date()),
@@ -922,10 +949,20 @@ export default function Dashboard() {
         )}
 
         {view === 'month' && (
-          <UpcomingBills items={upcoming} days={7} onOpenCards={() => changeView('cards')} />
+          <QuickSummary
+            items={upcoming}
+            days={7}
+            contas={savings.patrimonyTotals.contas}
+            caixinhas={savings.patrimonyTotals.caixinhas}
+            investimentos={savings.patrimonyTotals.investimentos}
+            forecastDelta={yearEndDelta}
+            endLabel={`dez/${thisYear}`}
+            onOpenCards={() => changeView('cards')}
+            onOpenAccounts={() => changeView('accounts')}
+          />
         )}
 
-        {(view === 'month' || view === 'accounts' || view === 'year') && patrimonyEl}
+        {(view === 'accounts' || view === 'year') && patrimonyEl}
 
         {view === 'month' && selected && (
           <MonthDetail
@@ -980,6 +1017,25 @@ export default function Dashboard() {
             usingIncomeTemplates={data.usingIncomeTemplates}
             balanceSlot={
               <>
+                <button
+                  type="button"
+                  className="mb-4 flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-slate-800/30 px-3 py-2.5 text-left hover:bg-slate-800/50"
+                  onClick={toggleBalance}
+                  aria-expanded={balanceOpen}
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-300">
+                    <span className="text-[10px] text-slate-400">{balanceOpen ? '▾' : '▸'}</span>
+                    Saldo e contas
+                  </span>
+                  {savings.accounts.some((a) => a.kind === 'conta') && (
+                    <span className="text-xs text-slate-400">
+                      {cashflow.kind === 'past' ? 'terminou com ' : 'previsto no fim do mês '}
+                      <strong className="tabular-nums text-slate-200">{formatBRL(cashflow.expected)}</strong>
+                    </span>
+                  )}
+                </button>
+                {balanceOpen && (
+                  <>
                 <CashflowCard
                   year={year}
                   month={month}
@@ -1020,6 +1076,8 @@ export default function Dashboard() {
                     </button>
                     {monthAccountsOpen && <div className="mt-2">{savingsEl}</div>}
                   </div>
+                )}
+                  </>
                 )}
               </>
             }

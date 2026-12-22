@@ -20,7 +20,7 @@ import MethodBadge from './MethodBadge'
 import CategoryTag from './CategoryTag'
 import BankTag from './BankTag'
 import NoteText from './NoteText'
-import { fixedForMonth, isFixedLate } from '../lib/fixedExpense'
+import { fixedDueDate, fixedForMonth, parseDueDay, isFixedLate } from '../lib/fixedExpense'
 import type { AmountScope } from '../lib/fixedChanges'
 import AmountScopeOptions from './AmountScopeOptions'
 import { cardDueDate, cardStatementMonth, findDebitAccount } from '../lib/cards'
@@ -78,6 +78,7 @@ interface Props {
       startYear?: number | null
       startMonth?: number | null
       cardId?: string | null
+      dueDay?: number | null
     },
   ) => Promise<void>
   /** Cria um recorrente de valor variável e devolve o item criado. */
@@ -109,6 +110,7 @@ interface Props {
         | 'start_month'
         | 'end_year'
         | 'end_month'
+        | 'due_day'
       >
     >,
   ) => Promise<void>
@@ -500,6 +502,7 @@ export default function MonthDetail({
         startYear: year,
         startMonth: month,
         cardId: card?.id ?? null,
+        dueDay: !card && due ? Number(due.slice(8, 10)) : null,
       })
       onNotify?.('Gasto fixo criado: vale deste mês em diante.')
     } else if (installments && count > 1) {
@@ -1039,6 +1042,11 @@ export default function MonthDetail({
                         </span>
                       )}
                       <CategoryTag category={f.category} />
+                      {!isPaid && fixedDueDate(f, year, month) && (
+                        <span className="text-[11px] text-slate-500">
+                          vence {formatDate(fixedDueDate(f, year, month))}
+                        </span>
+                      )}
                       {!isPaid &&
                         (isFixedLate(f, year, month) ? (
                           <span className="text-[11px] font-semibold text-rose-400">atrasado</span>
@@ -1819,6 +1827,7 @@ function FixedEditRow({
         | 'start_month'
         | 'end_year'
         | 'end_month'
+        | 'due_day'
       >
     >,
     change?: { amount: number; scope: AmountScope },
@@ -1847,6 +1856,7 @@ function FixedEditRow({
       ? `${fixed.end_year}-${String(fixed.end_month).padStart(2, '0')}`
       : '',
   )
+  const [dueDay, setDueDay] = useState(fixed.due_day ? String(fixed.due_day) : '')
   const [busy, setBusy] = useState(false)
 
   const card = method === 'cartao' ? cards.find((c) => c.id === cardId) : undefined
@@ -1858,7 +1868,10 @@ function FixedEditRow({
     const [sy, sm] = start ? start.split('-').map(Number) : [null, null]
     const [ey, em] = end ? end.split('-').map(Number) : [null, null]
     const newAmount = parseAmount(amount)
+    const newDueDay = parseDueDay(dueDay)
     await onSave({
+      // só manda quando mudou
+      ...(newDueDay !== (fixed.due_day ?? null) ? { due_day: newDueDay } : {}),
       name: name.trim(),
       category: category || null,
       method: method || null,
@@ -1953,6 +1966,19 @@ function FixedEditRow({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
+        {method !== 'cartao' && (
+          <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+            vence todo dia
+            <input
+              className="input w-16 py-1 text-[11px]"
+              inputMode="numeric"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              placeholder="—"
+            />
+            <span className="text-slate-500">(vazio = sem dia)</span>
+          </label>
+        )}
         <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
           começa em
           <input

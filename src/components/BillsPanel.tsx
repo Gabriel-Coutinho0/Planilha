@@ -5,7 +5,7 @@ import MethodBadge from './MethodBadge'
 import CategoryTag from './CategoryTag'
 import BankTag from './BankTag'
 import NoteText from './NoteText'
-import { fixedAppliesToMonth, fixedAt, isFixedLate } from '../lib/fixedExpense'
+import { fixedAppliesToMonth, fixedAt, fixedDueDate, isFixedLate } from '../lib/fixedExpense'
 
 const NO_BANK = 'Sem banco'
 const NO_CATEGORY = 'Sem categoria'
@@ -85,7 +85,7 @@ export default function BillsPanel({
           fixedRows.push({
             kind: 'fixed',
             key: `${f.id}-${m}`,
-            sort: `${year}-${pad(m)}-10`,
+            sort: fixedDueDate(fixedAt(f, year, m), year, m) ?? `${year}-${pad(m)}-10`,
             f: fixedAt(f, year, m),
             month: m,
           })
@@ -146,6 +146,9 @@ export default function BillsPanel({
               <span className="rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
                 fixo
               </span>
+              {fixedDueDate(r.f, year, r.month) && (
+                <span>vence {formatDate(fixedDueDate(r.f, year, r.month))}</span>
+              )}
               {isFixedLate(r.f, year, r.month) && (
                 <span className="font-semibold text-rose-400">atrasado</span>
               )}
