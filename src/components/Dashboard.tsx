@@ -192,6 +192,12 @@ export default function Dashboard() {
     [openFixed],
   )
   useDueReminders(remindersOn, open.bills, invoices, fixedBills)
+  // fixos atrasados de meses anteriores também saem do previsto (os do mês atual já entram por ele)
+  const lateFixedTotal = useMemo(() => {
+    const now = new Date()
+    const nowKey = now.getFullYear() * 12 + now.getMonth() + 1
+    return openFixed.filter((f) => f.late && f.year * 12 + f.month < nowKey).reduce((s, f) => s + f.amount, 0)
+  }, [openFixed])
   const misplaced = useMemo(
     () => findMisplaced(cards.pendingTx, cards.cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -292,10 +298,11 @@ export default function Dashboard() {
       templates: data.incomeTemplates,
       fixedExpenses: data.fixedExpenses,
       paidFixedNow: cashSources.paidFixedNow,
+      overdueFixed: lateFixedTotal,
       unpaidDebts: debts.debts.filter((d) => !d.paid),
     })
     return f.expected - f.balance
-  }, [thisYear, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts])
+  }, [thisYear, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts, lateFixedTotal])
 
   // atalhos de transferência e sugestão do quanto guardar
   const [transferPresets, setTransferPresets] = useState<TransferPreset[]>([])
@@ -316,9 +323,10 @@ export default function Dashboard() {
         templates: data.incomeTemplates,
         fixedExpenses: data.fixedExpenses,
         paidFixedNow: cashSources.paidFixedNow,
+        overdueFixed: lateFixedTotal,
         unpaidDebts: debts.debts.filter((d) => !d.paid),
       }).expected,
-    [thisYear, thisMonth, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts],
+    [thisYear, thisMonth, savings.accounts, savings.movements, cashSources, data.incomeTemplates, data.fixedExpenses, debts.debts, lateFixedTotal],
   )
   // média do gasto variável dos últimos (até 3) meses já fechados do ano
   const avgVariable = useMemo(() => {
@@ -353,6 +361,7 @@ export default function Dashboard() {
         templates: data.incomeTemplates,
         fixedExpenses: data.fixedExpenses,
         paidFixedNow: cashSources.paidFixedNow,
+        overdueFixed: lateFixedTotal,
         unpaidDebts: debts.debts.filter((d) => !d.paid),
         caixinhasAt: withCaixinhas && caixinhas.length > 0 ? caixinhasAt : undefined,
       }),
@@ -365,6 +374,7 @@ export default function Dashboard() {
       data.incomeTemplates,
       data.fixedExpenses,
       debts.debts,
+      lateFixedTotal,
       withCaixinhas,
       caixinhas,
       caixinhasAt,

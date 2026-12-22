@@ -49,3 +49,8 @@ test('o detalhamento das contas fecha com o saldo', () => {
   assert.equal(b.paid, -50)
   assert.equal(b.initial + b.received + b.fromPeople + b.paid + b.invoices + b.transfers + b.other, b.balance)
 })
+
+test('fixo atrasado de mês anterior sai do previsto do mês atual e segue nos seguintes', () => {
+  assert.equal(computeCashflow({ ...base, overdueFixed: 300 }).expected, 550)
+  assert.equal(computeCashflow({ ...base, year: 2027, month: 1, overdueFixed: 300 }).expected, 250)
+})

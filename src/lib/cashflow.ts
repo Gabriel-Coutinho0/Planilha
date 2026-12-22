@@ -49,6 +49,8 @@ interface Input {
   fixedExpenses: FixedExpense[]
   /** Gastos fixos já pagos no mês corrente. */
   paidFixedNow: Set<string>
+  /** Total dos gastos fixos de meses anteriores que ficaram sem pagar: saem no mês corrente. */
+  overdueFixed?: number
   /** Dívidas minhas com pessoas ainda não pagas. */
   unpaidDebts?: Array<{ year: number; month: number; amount: number }>
   /**
@@ -155,7 +157,8 @@ function contasFlow(inp: Input): Cashflow {
           !rowsHere.some((r) => r.template_id === t.id),
       )
       .reduce((s, t) => s + Number(t.amount), 0)
-    return { incomes: pendingRows + virtual, expenses: other + fixed + debts, invoices: cards }
+    const late = k === curKey ? (inp.overdueFixed ?? 0) : 0
+    return { incomes: pendingRows + virtual, expenses: other + fixed + late + debts, invoices: cards }
   }
 
   let prevExpected = 0
