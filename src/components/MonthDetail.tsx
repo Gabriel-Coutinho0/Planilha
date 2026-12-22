@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type {
   Card,
@@ -90,8 +90,6 @@ interface Props {
   usingIncomeTemplates?: boolean
   rules: CategoryRule[]
   onSaveRule: (r: RuleInput) => Promise<void>
-  /** Foca o campo de descrição ao abrir (atalho "Novo lançamento" do celular). */
-  autoFocusForm?: boolean
   /** Edita um gasto fixo (vale pra todos os meses em que ele se aplica). */
   onChangeFixedAmount: (id: string, amount: number, scope: AmountScope) => Promise<void>
   onUpdateFixed: (
@@ -235,7 +233,6 @@ export default function MonthDetail({
   usingIncomeTemplates,
   rules,
   onSaveRule,
-  autoFocusForm,
   onUpdateFixed,
   onChangeFixedAmount,
   onSetMonthSalary,
@@ -271,7 +268,6 @@ export default function MonthDetail({
   const [editingFixedId, setEditingFixedId] = useState<string | null>(null)
   // aba do mês: lançar (formulário, fixos, lançamentos) ou resumo (saldo, previsão, comparação)
   const [tab, setTabState] = useState<'lancar' | 'resumo'>(() => {
-    if (autoFocusForm) return 'lancar'
     try {
       return localStorage.getItem('mes-tab') === 'resumo' ? 'resumo' : 'lancar'
     } catch {
@@ -405,8 +401,7 @@ export default function MonthDetail({
   const [installments, setInstallments] = useState(false)
   const [repeat, setRepeat] = useState<'none' | 'fixed' | 'recurring'>('none')
   const [count, setCount] = useState(2)
-  const [formOpen, setFormOpen] = useState(!!autoFocusForm)
-  const descRef = useRef<HTMLInputElement>(null)
+  const [formOpen, setFormOpen] = useState(false)
   const [newCardOpen, setNewCardOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -443,16 +438,6 @@ export default function MonthDetail({
     setDate(d)
     if (card && d) setDue(cardDueDate(card, d))
   }
-
-  useEffect(() => {
-    if (!autoFocusForm) return
-    setFormOpen(true)
-    const t = window.setTimeout(() => {
-      descRef.current?.focus()
-      descRef.current?.scrollIntoView({ block: 'center' })
-    }, 0)
-    return () => window.clearTimeout(t)
-  }, [autoFocusForm])
 
   const appliedRule = matchRule(rules, desc)
   const keyword = suggestKeyword(desc)
@@ -731,7 +716,6 @@ export default function MonthDetail({
           <input
             className="input col-span-2 sm:col-span-1"
             placeholder="Descrição (ex: mercado, conta de luz)"
-            ref={descRef}
             value={desc}
             onChange={(e) => onDescChange(e.target.value)}
           />

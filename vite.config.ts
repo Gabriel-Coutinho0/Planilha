@@ -17,12 +17,12 @@ export default defineConfig({
         background_color: '#0f172a',
         display: 'standalone',
         start_url: '/',
-        // atalho de segurar o ícone no celular: abre direto no formulário de lançamento
+        // atalho de segurar o ícone no celular: abre a tela de lançamento rápido
         shortcuts: [
           {
-            name: 'Novo lançamento',
+            name: 'Lançar gasto',
             short_name: 'Lançar',
-            description: 'Abre o formulário de lançamento do mês atual',
+            description: 'Anota um gasto em poucos toques',
             url: '/?novo=1',
             icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }],
           },
