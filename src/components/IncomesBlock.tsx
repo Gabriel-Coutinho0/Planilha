@@ -101,9 +101,12 @@ export default function IncomesBlock({
     const v = parseAmount(recAmount)
     if (v < 0) return
     setBusy(true)
-    await onReceive(item, v, recAccount || null)
-    closePanels()
-    setBusy(false)
+    try {
+      await onReceive(item, v, recAccount || null)
+      closePanels()
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function saveEdit(item: IncomeItem) {
@@ -111,19 +114,22 @@ export default function IncomesBlock({
     if (!eDesc.trim() || v < 0) return
     const d = Math.floor(Number(eDay))
     setBusy(true)
-    await onEdit(
-      item,
-      {
-        description: eDesc.trim(),
-        amount: v,
-        day: d >= 1 && d <= 31 ? d : null,
-        accountId: eAccount || null,
-        receivedOn: item.received ? eDate || null : null,
-      },
-      item.templateId ? eScope : 'month',
-    )
-    closePanels()
-    setBusy(false)
+    try {
+      await onEdit(
+        item,
+        {
+          description: eDesc.trim(),
+          amount: v,
+          day: d >= 1 && d <= 31 ? d : null,
+          accountId: eAccount || null,
+          receivedOn: item.received ? eDate || null : null,
+        },
+        item.templateId ? eScope : 'month',
+      )
+      closePanels()
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function handleAdd(e: FormEvent) {
@@ -131,20 +137,23 @@ export default function IncomesBlock({
     const v = parseAmount(amount)
     if (v <= 0) return
     setBusy(true)
-    const d = Math.floor(Number(day))
-    await onAdd(desc.trim() || 'Receita', v, {
-      received: alreadyReceived,
-      accountId: account || null,
-      day: d >= 1 && d <= 31 ? d : null,
-      repeat,
-    })
-    setDesc('')
-    setAmount('')
-    setDay('')
-    setAlreadyReceived(false)
-    setRepeat(false)
-    setBusy(false)
-    setFormOpen(false)
+    try {
+      const d = Math.floor(Number(day))
+      await onAdd(desc.trim() || 'Receita', v, {
+        received: alreadyReceived,
+        accountId: account || null,
+        day: d >= 1 && d <= 31 ? d : null,
+        repeat,
+      })
+      setDesc('')
+      setAmount('')
+      setDay('')
+      setAlreadyReceived(false)
+      setRepeat(false)
+      setFormOpen(false)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -387,9 +396,12 @@ export default function IncomesBlock({
                             disabled={busy}
                             onClick={async () => {
                               setBusy(true)
-                              await onSkip(it)
-                              closePanels()
-                              setBusy(false)
+                              try {
+                                await onSkip(it)
+                                closePanels()
+                              } finally {
+                                setBusy(false)
+                              }
                             }}
                           >
                             Só neste mês
@@ -399,9 +411,12 @@ export default function IncomesBlock({
                             disabled={busy}
                             onClick={async () => {
                               setBusy(true)
-                              await onDeleteTemplate(it)
-                              closePanels()
-                              setBusy(false)
+                              try {
+                                await onDeleteTemplate(it)
+                                closePanels()
+                              } finally {
+                                setBusy(false)
+                              }
                             }}
                           >
                             Excluir a receita fixa (todos os meses)

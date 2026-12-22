@@ -24,17 +24,20 @@ export default function RulesPanel({ rules, knownBanks, onSave, onRemove }: Prop
     e.preventDefault()
     if (!keyword.trim() || (!category && !method && !bank.trim())) return
     setBusy(true)
-    await onSave({
-      keyword,
-      category: category || null,
-      method: method || null,
-      bank: bank.trim() || null,
-    })
-    setKeyword('')
-    setCategory('')
-    setMethod('')
-    setBank('')
-    setBusy(false)
+    try {
+      await onSave({
+        keyword,
+        category: category || null,
+        method: method || null,
+        bank: bank.trim() || null,
+      })
+      setKeyword('')
+      setCategory('')
+      setMethod('')
+      setBank('')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

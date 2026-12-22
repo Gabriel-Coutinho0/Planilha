@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoStore } from './demoStore'
 
@@ -45,11 +46,15 @@ export function useInstallments(userId: string, refreshKeys: unknown[]) {
         if (!cancelled) setRows(list)
         return
       }
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('id, description, amount, paid, due_date, occurred_on, group_id, card_id')
-        .eq('user_id', userId)
-        .not('group_id', 'is', null)
+      const { data, error } = await fetchAll((from, to) =>
+        supabase
+          .from('transactions')
+          .select('id, description, amount, paid, due_date, occurred_on, group_id, card_id')
+          .eq('user_id', userId)
+          .not('group_id', 'is', null)
+          .order('id')
+          .range(from, to),
+      )
       if (!cancelled && !error) setRows((data ?? []) as Row[])
     }
     void load()

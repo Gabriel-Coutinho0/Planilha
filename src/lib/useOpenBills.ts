@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoStore } from './demoStore'
 import { paidKey } from './openBills'
@@ -28,13 +29,17 @@ export function useOpenBills(userId: string, refreshKeys: unknown[]): OpenBills 
         status = demoStore.fixedStatus.filter((s) => s.paid && s.year >= fromYear)
       } else {
         const [tx, st] = await Promise.all([
-          supabase
-            .from('transactions')
-            .select('*')
-            .eq('user_id', userId)
-            .eq('paid', false)
-            .not('due_date', 'is', null)
-            .order('due_date'),
+          fetchAll((from, to) =>
+            supabase
+              .from('transactions')
+              .select('*')
+              .eq('user_id', userId)
+              .eq('paid', false)
+              .not('due_date', 'is', null)
+              .order('due_date')
+              .order('id')
+              .range(from, to),
+          ),
           supabase
             .from('fixed_expense_status')
             .select('fixed_expense_id, year, month')

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoStore } from './demoStore'
 
@@ -30,11 +31,15 @@ export function useCommitments(userId: string, refreshKeys: unknown[]): Committe
         if (!cancelled) setRows(list)
         return
       }
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('year, month, amount, group_id')
-        .eq('user_id', userId)
-        .or(`year.gt.${y},and(year.eq.${y},month.gte.${m})`)
+      const { data, error } = await fetchAll((from, to) =>
+        supabase
+          .from('transactions')
+          .select('year, month, amount, group_id')
+          .eq('user_id', userId)
+          .or(`year.gt.${y},and(year.eq.${y},month.gte.${m})`)
+          .order('id')
+          .range(from, to),
+      )
       if (!cancelled && !error) {
         setRows(
           (data ?? []).map((r) => ({

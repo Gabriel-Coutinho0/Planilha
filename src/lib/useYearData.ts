@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoId, demoStore } from './demoStore'
 import { MONTHS_SHORT } from './format'
@@ -278,7 +279,16 @@ export function useYearData(userId: string, year: number): YearData {
         supabase.from('fixed_expenses').select('*').eq('user_id', userId).order('created_at'),
         supabase.from('fixed_expense_status').select('*').eq('user_id', userId).eq('year', year),
         supabase.from('monthly_salary').select('*').eq('user_id', userId).eq('year', year),
-        supabase.from('transactions').select('*').eq('user_id', userId).eq('year', year).order('occurred_on'),
+        fetchAll((from, to) =>
+          supabase
+            .from('transactions')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('year', year)
+            .order('occurred_on')
+            .order('id')
+            .range(from, to),
+        ),
         supabase.from('extra_incomes').select('*').eq('user_id', userId).eq('year', year).order('created_at'),
         supabase.from('income_templates').select('*').eq('user_id', userId).order('created_at'),
         loadFixedChanges(userId),
@@ -702,13 +712,17 @@ export function useYearData(userId: string, year: number): YearData {
     },
     async loadMonthTransactions(y, m) {
       if (DEMO) return demoStore.transactions.filter((t) => t.year === y && t.month === m)
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('year', y)
-        .eq('month', m)
-        .order('occurred_on')
+      const { data, error } = await fetchAll((from, to) =>
+        supabase
+          .from('transactions')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('year', y)
+          .eq('month', m)
+          .order('occurred_on')
+          .order('id')
+          .range(from, to),
+      )
       if (error) throw error
       return (data ?? []) as Transaction[]
     },

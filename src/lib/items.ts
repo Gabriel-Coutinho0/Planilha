@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { fetchAll } from './fetchAll'
 import { DEMO } from './demo'
 import { demoId, demoStore } from './demoStore'
 import type { TxItem } from '../types'
@@ -11,11 +12,15 @@ export interface ItemInput {
 /** Itens de todos os lançamentos (poucos e leves). Sem a tabela (schema não rodado), segue sem itens. */
 export async function loadItems(userId: string): Promise<TxItem[]> {
   if (DEMO) return [...demoStore.items]
-  const { data, error } = await supabase
-    .from('transaction_items')
-    .select('*')
-    .eq('user_id', userId)
-    .order('position')
+  const { data, error } = await fetchAll((from, to) =>
+    supabase
+      .from('transaction_items')
+      .select('*')
+      .eq('user_id', userId)
+      .order('position')
+      .order('id')
+      .range(from, to),
+  )
   if (error) return []
   return (data ?? []) as TxItem[]
 }
