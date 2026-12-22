@@ -53,13 +53,15 @@ export default defineConfig({
     }),
   ],
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // bibliotecas grandes em arquivos próprios: cache melhor e abertura mais rápida
-        manualChunks: {
-          recharts: ['recharts'],
-          supabase: ['@supabase/supabase-js'],
-          react: ['react', 'react-dom'],
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 3 },
+            { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/, priority: 2 },
+            { name: 'recharts', test: /node_modules[\\/](recharts|d3-[a-z-]+|victory-vendor)[\\/]/, priority: 1 },
+          ],
         },
       },
     },
