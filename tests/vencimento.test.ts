@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { fixedAt, fixedDueDate, isFixedLate, parseDueDay } from '../src/lib/fixedExpense'
 import { upcomingDue } from '../src/lib/informativos'
 import { buildReminders } from '../src/lib/reminders'
+import { openFixedBills, paidKey } from '../src/lib/openBills'
 import { fixed, tx } from './helpers'
 
 const now = new Date(2026, 11, 22)
@@ -38,4 +39,20 @@ test('reajuste vale do mês escolhido em diante', () => {
   const f = fixed({ changes: [{ fixed_expense_id: 'f1', from_year: 2026, from_month: 10, amount: 350, my_amount: null }] })
   assert.equal(Number(fixedAt(f, 2026, 9).amount), 300)
   assert.equal(Number(fixedAt(f, 2026, 11).amount), 350)
+})
+
+test('em janeiro, o que ficou de dezembro continua atrasado', () => {
+  const lista = openFixedBills([fixed({ due_day: 20 })], new Set(), new Date(2027, 0, 3))
+  const atrasados = lista.filter((f) => f.late && f.year === 2026).map((f) => f.month)
+  assert.ok(atrasados.includes(12))
+  const pago = openFixedBills([fixed({ due_day: 20 })], new Set([paidKey('f1', 2026, 12)]), new Date(2027, 0, 3))
+  assert.ok(!pago.some((f) => f.year === 2026 && f.month === 12))
+})
+
+test('no fim de dezembro, o fixo de janeiro aparece, a não ser que já esteja pago', () => {
+  const hoje = new Date(2026, 11, 31)
+  const jan = (paid: Set<string>) =>
+    openFixedBills([fixed({ due_day: 1 })], paid, hoje).find((f) => f.year === 2027)
+  assert.equal(jan(new Set())?.date, '2027-01-01')
+  assert.equal(jan(new Set([paidKey('f1', 2027, 1)])), undefined)
 })

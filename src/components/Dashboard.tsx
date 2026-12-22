@@ -13,6 +13,8 @@ import { useNotices } from '../lib/useNotices'
 import { useCards } from '../lib/useCards'
 import { useBudgets } from '../lib/useBudgets'
 import { useRecurring } from '../lib/useRecurring'
+import { openFixedBills, paidKey } from '../lib/openBills'
+import { useOpenBills } from '../lib/useOpenBills'
 import { useCollapsed } from '../lib/useCollapsed'
 import { useCommitments } from '../lib/useCommitments'
 import {
@@ -26,7 +28,7 @@ import {
 } from '../lib/informativos'
 import { useRules } from '../lib/useRules'
 import { useInstallments } from '../lib/useInstallments'
-import { fixedAppliesToMonth, fixedAt, fixedDueDate, fixedForMonth, isFixedLate } from '../lib/fixedExpense'
+import { fixedAt, fixedForMonth } from '../lib/fixedExpense'
 import { refreshChangeMyAmounts, type AmountScope } from '../lib/fixedChanges'
 import { buildInvoices, invoiceMonthKey, type Invoice } from '../lib/invoices'
 import {
@@ -179,23 +181,17 @@ export default function Dashboard() {
       })
       .reverse()
   }, [cards.cards, cards.paidFixedList, data.transactions, invoiceYM, allInvoices])
-  // gastos fixos com dia de vencimento ainda não pagos (atrasados, deste mês e do próximo), para os lembretes
-  const fixedBills = useMemo(() => {
-    const now = new Date()
-    if (year !== now.getFullYear()) return []
-    const out: { name: string; amount: number; date: string }[] = []
-    for (let m = 1; m <= Math.min(12, now.getMonth() + 2); m++) {
-      for (const f of fixedForMonth(data.fixedExpenses, year, m)) {
-        const date = fixedDueDate(f, year, m)
-        if (!date || data.isFixedPaid(f.id, m)) continue
-        if (m <= now.getMonth() && !isFixedLate(f, year, m)) continue
-        out.push({ name: f.name, amount: Number(f.amount), date })
-      }
-    }
-    return out
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, data.fixedExpenses, data.fixedStatus])
-  useDueReminders(remindersOn, data.transactions, invoices, fixedBills)
+  // o que está em aberto é visto pela data de hoje, não pelo ano em tela (senão some na virada do ano)
+  const open = useOpenBills(DEMO ? 'demo' : user!.id, [data.transactions, data.fixedStatus])
+  const openFixed = useMemo(
+    () => (open.ready ? openFixedBills(data.fixedExpenses, open.paidFixed) : []),
+    [data.fixedExpenses, open],
+  )
+  const fixedBills = useMemo(
+    () => openFixed.flatMap((f) => (f.date ? [{ name: f.name, amount: f.amount, date: f.date }] : [])),
+    [openFixed],
+  )
+  useDueReminders(remindersOn, open.bills, invoices, fixedBills)
   const misplaced = useMemo(
     () => findMisplaced(cards.pendingTx, cards.cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,21 +388,27 @@ export default function Dashboard() {
   }
 
   const today = todayISO()
-  const overdue = data.transactions.filter(
-    (t) => !t.paid && t.due_date != null && t.due_date < today,
-  )
-  // gastos fixos de meses que já passaram e ficaram sem pagamento (desde que o fixo foi cadastrado)
-  const overdueFixed =
-    year === thisYear
-      ? data.fixedExpenses.flatMap((f) =>
-          Array.from({ length: thisMonth }, (_, i) => i + 1)
-            .filter((m) => fixedAppliesToMonth(f, year, m) && isFixedLate(f, year, m) && !data.isFixedPaid(f.id, m))
-            .map((m) => fixedAt(f, year, m)),
-        )
-      : []
+  const overdue = open.bills.filter((t) => t.due_date != null && t.due_date < today)
+  const overdueFixed = openFixed.filter((f) => f.late)
   const overdueCount = overdue.length + overdueFixed.length
   const overdueTotal =
-    overdue.reduce((s, t) => s + Number(t.amount), 0) + overdueFixed.reduce((s, f) => s + Number(f.amount), 0)
+    overdue.reduce((s, t) => s + Number(t.amount), 0) + overdueFixed.reduce((s, f) => s + f.amount, 0)
+  // o painel "Contas a pagar" é por ano: se há atraso no ano atual vai pra ele; senão, pro mais antigo
+  const overdueYears = [...overdue, ...overdueFixed].map((i) => i.year)
+  const overdueYear = overdueYears.includes(thisYear) ? thisYear : Math.min(...overdueYears)
+  const olderOverdue = overdueYears.filter((y) => y < overdueYear || (overdueYear === thisYear && y < thisYear))
+  function openOverdue(targetYear: number) {
+    setYear(targetYear)
+    // "Contas a pagar" só existe na aba Ano: vai pra ela e rola até o painel (espera o ano carregar)
+    goView('year')
+    let tries = 0
+    const scroll = () => {
+      const el = document.getElementById('contas-a-pagar')
+      if (el) el.scrollIntoView({ block: 'start' })
+      if (tries++ < 8) window.setTimeout(scroll, 150)
+    }
+    window.setTimeout(scroll, 150)
+  }
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
@@ -818,15 +820,14 @@ export default function Dashboard() {
   const upcoming = useMemo(
     () =>
       upcomingDue(
-        year === thisYear ? data.transactions : [],
+        open.bills,
         invoices,
         todayISO(),
         7,
-        year === thisYear ? data.fixedExpenses : [],
-        (id, y, m) => y === year && data.isFixedPaid(id, m),
+        open.ready ? data.fixedExpenses : [],
+        (id, y, m) => open.paidFixed.has(paidKey(id, y, m)),
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [year, thisYear, data.transactions, invoices, data.fixedExpenses, data.fixedStatus],
+    [open, invoices, data.fixedExpenses],
   )
   const patrimonyPoints = useMemo(
     () => patrimonyHistory(savings.accounts, savings.movements, savings.cdiRate, new Date()),
@@ -892,25 +893,32 @@ export default function Dashboard() {
         )}
 
         {view === 'month' && overdueCount > 0 && (
-          <a
-            href="#contas-a-pagar"
-            onClick={(e) => {
-              // "Contas a pagar" só existe na aba Ano: vai pra ela e rola até o painel
-              e.preventDefault()
-              goView('year')
-              window.setTimeout(
-                () => document.getElementById('contas-a-pagar')?.scrollIntoView({ block: 'start' }),
-                150,
-              )
-            }}
-            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-800 bg-rose-950/40 px-3 py-2 text-xs text-rose-100 transition hover:bg-rose-950/60 sm:px-4 sm:py-3 sm:text-sm"
-          >
-            <span className="font-semibold">
-              ⚠️ {overdueCount} {overdueCount === 1 ? 'conta atrasada' : 'contas atrasadas'} —{' '}
-              {formatBRL(overdueTotal)}
-            </span>
-            <span className="shrink-0 text-xs text-rose-300 underline">ver contas</span>
-          </a>
+          <div className="rounded-2xl border border-rose-800 bg-rose-950/40 text-xs text-rose-100 sm:text-sm">
+            <a
+              href="#contas-a-pagar"
+              onClick={(e) => {
+                e.preventDefault()
+                openOverdue(overdueYear)
+              }}
+              className="flex items-center justify-between gap-3 rounded-2xl px-3 py-2 transition hover:bg-rose-950/60 sm:px-4 sm:py-3"
+            >
+              <span className="font-semibold">
+                ⚠️ {overdueCount} {overdueCount === 1 ? 'conta atrasada' : 'contas atrasadas'} —{' '}
+                {formatBRL(overdueTotal)}
+              </span>
+              <span className="shrink-0 text-xs text-rose-300 underline">ver contas</span>
+            </a>
+            {olderOverdue.length > 0 && (
+              <button
+                type="button"
+                className="w-full border-t border-rose-900/60 px-3 py-2 text-left text-xs text-rose-300 underline sm:px-4"
+                onClick={() => openOverdue(Math.min(...olderOverdue))}
+              >
+                {olderOverdue.length} {olderOverdue.length === 1 ? 'é' : 'são'} de anos anteriores: ver em{' '}
+                {Math.min(...olderOverdue)}
+              </button>
+            )}
+          </div>
         )}
 
         {view === 'month' && cardsOverLimit.map((c) => {
