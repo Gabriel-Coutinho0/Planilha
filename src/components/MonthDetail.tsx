@@ -1170,13 +1170,19 @@ export default function MonthDetail({
         )}
       </div>
       {perCard.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-800/30 px-3 py-2 text-xs text-slate-400">
-          <span className="font-semibold text-slate-300">Gasto por cartão</span>
-          {perCard.map(([name, total]) => (
-            <span key={name} className="whitespace-nowrap">
-              💳 {name} <span className="font-semibold tabular-nums text-slate-200">{formatBRL(total)}</span>
-            </span>
-          ))}
+        <div className="mb-3 rounded-lg bg-slate-800/30 p-3 text-xs">
+          <p className="mb-2 font-semibold text-slate-300">Gasto por cartão</p>
+          <ul className={`grid gap-2 ${perCard.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+            {perCard.map(([name, total]) => (
+              <li
+                key={name}
+                className="flex items-center justify-between gap-3 rounded-md border border-slate-700/70 bg-slate-900/60 px-3 py-2 text-slate-400"
+              >
+                <span className="min-w-0 truncate">💳 {name}</span>
+                <span className="shrink-0 font-semibold tabular-nums text-slate-200">{formatBRL(total)}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {groups ? (
