@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import AmountScopeOptions from './AmountScopeOptions'
 import type { AmountScope } from '../lib/fixedChanges'
@@ -9,9 +9,6 @@ import { findDebitAccount } from '../lib/cards'
 import { METHOD_LABEL } from '../types'
 import { formatBRL, parseAmount } from '../lib/format'
 import MoneyInput from './MoneyInput'
-import CategoryTag from './CategoryTag'
-import MethodBadge from './MethodBadge'
-import BankTag from './BankTag'
 import NoteText from './NoteText'
 import BankOrCardField from './BankOrCardField'
 import CategoryOptions from './CategoryOptions'
@@ -65,16 +62,12 @@ function fromMonthInput(v: string): { year: number | null; month: number | null 
   return { year: y, month: m }
 }
 
-function PeriodTag({ f }: { f: FixedExpense }) {
-  const hasStart = f.start_year != null && f.start_month != null
-  const hasEnd = f.end_year != null && f.end_month != null
-  if (!hasStart && !hasEnd) return null
+function Field({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
-    <span className="rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
-      {hasStart && `desde ${String(f.start_month).padStart(2, '0')}/${f.start_year}`}
-      {hasStart && hasEnd && ' · '}
-      {hasEnd && `até ${String(f.end_month).padStart(2, '0')}/${f.end_year}`}
-    </span>
+    <label className="flex min-w-0 flex-col gap-1" title={title}>
+      <span className="text-[11px] text-slate-400">{label}</span>
+      {children}
+    </label>
   )
 }
 
@@ -152,155 +145,25 @@ export default function FixedExpensesPanel({
           <li className="py-3 text-xs text-slate-500">Nenhum gasto fixo cadastrado ainda.</li>
         )}
         {items.map((it) => (
-          <li key={it.id} className="flex flex-col gap-2 py-2.5 lg:flex-row lg:items-start">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={it.active}
-                  onChange={(e) => void onUpdate(it.id, { active: e.target.checked })}
-                  className="h-4 w-4 shrink-0 accent-emerald-500"
-                  title={it.active ? 'Ativo' : 'Ignorado no cálculo'}
-                />
-                <input
-                  className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-1 text-sm outline-none focus:bg-slate-800"
-                  defaultValue={it.name}
-                  onBlur={(e) => {
-                    const v = e.target.value.trim()
-                    if (v && v !== it.name) void onUpdate(it.id, { name: v })
-                  }}
-                />
-                <span className="hidden flex-wrap items-center gap-1.5 sm:flex">
-                  <CategoryTag category={it.category} />
-                  <MethodBadge method={it.method} />
-                  <BankTag bank={it.bank} />
-                  <PeriodTag f={it} />
-                </span>
-                {(sharesByFixed.get(it.id)?.length ?? 0) > 0 && (
-                  <span
-                    className="hidden shrink-0 text-[11px] text-emerald-300 sm:inline"
-                    title="Dividido: só a sua parte conta como gasto"
-                  >
-                    minha parte {formatBRL(fixedSpent(it))} · {sharesByFixed.get(it.id)!.map((s) => s.person_name).join(', ')}
-                  </span>
-                )}
-              </div>
-              <div className="pl-6">
-                <NoteText note={it.note} onSave={(v) => void onUpdate(it.id, { note: v || null })} />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pl-6 text-[11px] text-slate-400">
-                {it.method !== 'cartao' && !it.card_id && (
-                  <label className="flex items-center gap-1" title="Dia do mês em que vence. Vazio = sem dia definido.">
-                    vence dia
-                    <input
-                      className="input w-14 py-1 text-[11px]"
-                      inputMode="numeric"
-                      placeholder="—"
-                      defaultValue={it.due_day ?? ''}
-                      onBlur={(e) => {
-                        const v = parseDueDay(e.target.value)
-                        if (v !== (it.due_day ?? null)) void onUpdate(it.id, { due_day: v })
-                        else e.target.value = String(it.due_day ?? '')
-                      }}
-                    />
-                  </label>
-                )}
-                <label className="flex items-center gap-1">
-                  começa em
-                  <input
-                    type="month"
-                    className="input w-32 py-1 text-[11px]"
-                    value={toMonthInput(it.start_year, it.start_month)}
-                    onChange={(e) => {
-                      const { year, month } = fromMonthInput(e.target.value)
-                      void onUpdate(it.id, { start_year: year, start_month: month })
-                    }}
-                  />
-                </label>
-                <label className="flex items-center gap-1" title="Último mês em que ele vale (ex.: assinatura cancelada). Vazio = sem fim.">
-                  termina em
-                  <input
-                    type="month"
-                    className="input w-32 py-1 text-[11px]"
-                    value={toMonthInput(it.end_year ?? null, it.end_month ?? null)}
-                    onChange={(e) => {
-                      const { year, month } = fromMonthInput(e.target.value)
-                      void onUpdate(it.id, { end_year: year, end_month: month })
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pl-6 lg:flex-nowrap lg:pl-0">
-              <select
-                className="input w-full sm:w-32"
-                value={it.category ?? ''}
-                onChange={(e) => void onUpdate(it.id, { category: e.target.value || null })}
-              >
-                <option value="">Categoria…</option>
-                <CategoryOptions />
-              </select>
-              <select
-                className="input w-full sm:w-28"
-                value={it.method ?? ''}
-                onChange={(e) => {
-                  const m = (e.target.value as PaymentMethod) || null
-                  void onUpdate(it.id, m === 'cartao' ? { method: m } : { method: m, card_id: null })
+          <li key={it.id} className="space-y-2 py-3">
+            {/* linha 1: nome e valor */}
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={it.active}
+                onChange={(e) => void onUpdate(it.id, { active: e.target.checked })}
+                className="h-4 w-4 shrink-0 accent-emerald-500"
+                title={it.active ? 'Ativo' : 'Ignorado no cálculo'}
+              />
+              <input
+                className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-1 text-sm font-semibold outline-none focus:bg-slate-800"
+                defaultValue={it.name}
+                aria-label="Nome do gasto fixo"
+                onBlur={(e) => {
+                  const v = e.target.value.trim()
+                  if (v && v !== it.name) void onUpdate(it.id, { name: v })
                 }}
-              >
-                <option value="">Forma…</option>
-                {METHOD_OPTIONS.map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              {it.method === 'cartao' && cards.length > 0 ? (
-                <select
-                  className="input w-full sm:w-32"
-                  value={it.card_id ?? ''}
-                  onChange={(e) => {
-                    const c = cards.find((x) => x.id === e.target.value)
-                    void onUpdate(it.id, {
-                      card_id: c?.id ?? null,
-                      ...(c ? { bank: c.bank || c.name } : {}),
-                    })
-                  }}
-                >
-                  <option value="">Cartão…</option>
-                  {cards.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="input w-full sm:w-28"
-                  placeholder="Banco…"
-                  list="fixed-banks"
-                  defaultValue={it.bank ?? ''}
-                  onBlur={(e) => {
-                    const v = e.target.value.trim()
-                    if (v !== (it.bank ?? '')) void onUpdate(it.id, { bank: v || null })
-                  }}
-                />
-              )}
-              {it.method !== 'cartao' && contas.length > 0 && (
-                <select
-                  className="input w-full sm:w-36"
-                  value={it.account_id ?? ''}
-                  onChange={(e) => void onUpdate(it.id, { account_id: e.target.value || null })}
-                  title="Conta de onde sai o pagamento: marcar como pago desconta do saldo dela"
-                >
-                  <option value="">Sem conta (não desconta)</option>
-                  {contas.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      Sai de {a.name}
-                    </option>
-                  ))}
-                </select>
-              )}
+              />
               <MoneyInput
                 value={Number(it.amount)}
                 onCommit={(v) => {
@@ -311,20 +174,156 @@ export default function FixedExpensesPanel({
                 className="w-28 shrink-0"
                 ariaLabel={`Valor de ${it.name}`}
               />
-              <button
-                className="btn-ghost shrink-0 px-2 py-1 text-xs"
-                onClick={() => onSplit(it)}
-                title="Dividir este gasto fixo com outras pessoas"
-              >
-                dividir
-              </button>
-              <button
-                className="btn-danger shrink-0 px-2 py-1 text-xs"
-                onClick={() => void onRemove(it.id)}
-                title="Remover"
-              >
-                ✕
-              </button>
+            </div>
+
+            <div className="space-y-2 sm:pl-6">
+              {(sharesByFixed.get(it.id)?.length ?? 0) > 0 && (
+                <p className="text-[11px] text-emerald-300" title="Dividido: só a sua parte conta como gasto">
+                  minha parte {formatBRL(fixedSpent(it))} · {sharesByFixed.get(it.id)!.map((s) => s.person_name).join(', ')}
+                </p>
+              )}
+
+              {/* como é pago */}
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                <Field label="Categoria">
+                  <select
+                    className="input w-full min-w-0"
+                    value={it.category ?? ''}
+                    onChange={(e) => void onUpdate(it.id, { category: e.target.value || null })}
+                  >
+                    <option value="">Categoria…</option>
+                    <CategoryOptions />
+                  </select>
+                </Field>
+                <Field label="Forma">
+                  <select
+                    className="input w-full min-w-0"
+                    value={it.method ?? ''}
+                    onChange={(e) => {
+                      const m = (e.target.value as PaymentMethod) || null
+                      void onUpdate(it.id, m === 'cartao' ? { method: m } : { method: m, card_id: null })
+                    }}
+                  >
+                    <option value="">Forma…</option>
+                    {METHOD_OPTIONS.map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {it.method === 'cartao' && cards.length > 0 ? (
+                  <Field label="Cartão">
+                    <select
+                      className="input w-full min-w-0"
+                      value={it.card_id ?? ''}
+                      onChange={(e) => {
+                        const c = cards.find((x) => x.id === e.target.value)
+                        void onUpdate(it.id, {
+                          card_id: c?.id ?? null,
+                          ...(c ? { bank: c.bank || c.name } : {}),
+                        })
+                      }}
+                    >
+                      <option value="">Cartão…</option>
+                      {cards.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                ) : (
+                  <Field label="Banco">
+                    <input
+                      className="input w-full min-w-0"
+                      placeholder="Banco…"
+                      list="fixed-banks"
+                      defaultValue={it.bank ?? ''}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim()
+                        if (v !== (it.bank ?? '')) void onUpdate(it.id, { bank: v || null })
+                      }}
+                    />
+                  </Field>
+                )}
+                {it.method !== 'cartao' && contas.length > 0 && (
+                  <Field label="Sai da conta">
+                    <select
+                      className="input w-full min-w-0"
+                      value={it.account_id ?? ''}
+                      onChange={(e) => void onUpdate(it.id, { account_id: e.target.value || null })}
+                      title="Conta de onde sai o pagamento: marcar como pago desconta do saldo dela"
+                    >
+                      <option value="">Sem conta (não desconta)</option>
+                      {contas.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </div>
+
+              {/* quando vale */}
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                <Field label="Começa em">
+                  <input
+                    type="month"
+                    className="input w-full min-w-0 px-2 text-xs"
+                    value={toMonthInput(it.start_year, it.start_month)}
+                    onChange={(e) => {
+                      const { year, month } = fromMonthInput(e.target.value)
+                      void onUpdate(it.id, { start_year: year, start_month: month })
+                    }}
+                  />
+                </Field>
+                <Field label="Termina em" title="Último mês em que ele vale (ex.: assinatura cancelada). Vazio = sem fim.">
+                  <input
+                    type="month"
+                    className="input w-full min-w-0 px-2 text-xs"
+                    value={toMonthInput(it.end_year ?? null, it.end_month ?? null)}
+                    onChange={(e) => {
+                      const { year, month } = fromMonthInput(e.target.value)
+                      void onUpdate(it.id, { end_year: year, end_month: month })
+                    }}
+                  />
+                </Field>
+                {it.method !== 'cartao' && !it.card_id && (
+                  <Field label="Vence dia" title="Dia do mês em que vence. Vazio = sem dia definido.">
+                    <input
+                      className="input w-full min-w-0"
+                      inputMode="numeric"
+                      placeholder="—"
+                      defaultValue={it.due_day ?? ''}
+                      onBlur={(e) => {
+                        const v = parseDueDay(e.target.value)
+                        if (v !== (it.due_day ?? null)) void onUpdate(it.id, { due_day: v })
+                        else e.target.value = String(it.due_day ?? '')
+                      }}
+                    />
+                  </Field>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <NoteText note={it.note} onSave={(v) => void onUpdate(it.id, { note: v || null })} />
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    className="btn-ghost px-2 py-1 text-xs"
+                    onClick={() => onSplit(it)}
+                    title="Dividir este gasto fixo com outras pessoas"
+                  >
+                    dividir
+                  </button>
+                  <button className="btn-danger px-2 py-1 text-xs" onClick={() => void onRemove(it.id)} title="Remover">
+                    ✕ remover
+                  </button>
+                </div>
+              </div>
             </div>
           </li>
         ))}
