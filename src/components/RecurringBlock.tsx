@@ -60,24 +60,27 @@ export default function RecurringBlock({ year, month, items, transactions, cards
     const date = `${year}-${pad(month)}-${pad(day)}`
     const card = item.card_id ? cards.find((c) => c.id === item.card_id) : undefined
     const hasDue = item.day != null
-    await onLaunch({
-      month,
-      description: item.name,
-      amount: value,
-      occurred_on: date,
-      paid: !hasDue && !card,
-      due_date: card ? cardDueDate(card, date) : hasDue ? date : null,
-      method: item.method,
-      category: item.category,
-      bank: card ? card.bank || card.name : item.bank,
-      card_id: card?.id ?? null,
-      recurring_id: item.id,
-    })
-    setAmounts((a) => {
-      const { [item.id]: _removed, ...rest } = a
-      return rest
-    })
-    setBusyId(null)
+    try {
+      await onLaunch({
+        month,
+        description: item.name,
+        amount: value,
+        occurred_on: date,
+        paid: !hasDue && !card,
+        due_date: card ? cardDueDate(card, date) : hasDue ? date : null,
+        method: item.method,
+        category: item.category,
+        bank: card ? card.bank || card.name : item.bank,
+        card_id: card?.id ?? null,
+        recurring_id: item.id,
+      })
+      setAmounts((a) => {
+        const { [item.id]: _removed, ...rest } = a
+        return rest
+      })
+    } finally {
+      setBusyId(null)
+    }
   }
 
   return (
@@ -85,36 +88,37 @@ export default function RecurringBlock({ year, month, items, transactions, cards
       <h3 className="mb-2 text-sm font-semibold text-sky-200">
         Pra lançar neste mês <span className="text-sky-400/70">({pending.length})</span>
       </h3>
-      <ul className="space-y-2">
+      <ul className="divide-y divide-sky-900/40 sm:divide-y-0 sm:space-y-2">
         {pending.map((it) => {
           const suggested = lastAmount(it.id) ?? Number(it.amount)
           return (
-            <li key={it.id} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 text-slate-200">
-                {it.name}
-                {it.day && <span className="ml-1.5 text-[11px] text-slate-500">vence dia {it.day}</span>}
-                <span className="ml-1.5 text-[11px] text-slate-500">
-                  último/média {formatBRL(suggested)}
+            <li key={it.id} className="flex flex-col gap-2 py-2.5 text-sm first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:py-0">
+              <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-1.5">
+                <span className="text-slate-200">{it.name}</span>
+                <span className="text-[11px] text-slate-500">
+                  {it.day && `vence dia ${it.day} · `}último/média {formatBRL(suggested)}
                 </span>
-              </span>
-              <input
-                className="input w-28 py-1 text-right"
-                inputMode="decimal"
-                placeholder={suggested.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                value={amounts[it.id] ?? ''}
-                onChange={(e) => setAmounts((a) => ({ ...a, [it.id]: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void launch(it)
-                }}
-                aria-label={`Valor de ${it.name} neste mês`}
-              />
-              <button
-                className="btn-primary px-3 py-1"
-                disabled={busyId === it.id}
-                onClick={() => void launch(it)}
-              >
-                Lançar
-              </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  className="input min-w-0 flex-1 py-1.5 text-right sm:w-28 sm:flex-none sm:py-1"
+                  inputMode="decimal"
+                  placeholder={suggested.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  value={amounts[it.id] ?? ''}
+                  onChange={(e) => setAmounts((a) => ({ ...a, [it.id]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void launch(it)
+                  }}
+                  aria-label={`Valor de ${it.name} neste mês`}
+                />
+                <button
+                  className="btn-primary shrink-0 px-4 py-1.5 sm:px-3 sm:py-1"
+                  disabled={busyId === it.id}
+                  onClick={() => void launch(it)}
+                >
+                  Lançar
+                </button>
+              </div>
             </li>
           )
         })}
